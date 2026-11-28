@@ -1,0 +1,10 @@
+/Infineon Board Documentation/
+*.mp4
+*.png
+!docs/**/*.png
+build/
+*.exe
+*.o
+__pycache__/
+.venv/
+*.pdf

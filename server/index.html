@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Floor Z1 Bookings</title>
+<style>
+  :root { --bg:#0f1216; --card:#1b2027; --line:#2c333d; --text:#eef2f5; --muted:#8b96a3;
+          --red:#e53935; --amber:#f2a900; --green:#2fb35a; --blue:#1e74d6; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.4 system-ui,Segoe UI,Roboto,sans-serif; }
+  header { display:flex; align-items:baseline; gap:16px; padding:14px 20px; border-bottom:1px solid var(--line); flex-wrap:wrap; }
+  header h1 { font-size:18px; margin:0; font-weight:600; }
+  .link { font-family:ui-monospace,Consolas,monospace; font-size:13px; color:var(--muted); }
+  .link.ok { color:var(--green); } .link.replay { color:var(--amber); }
+  main { display:grid; grid-template-columns: 1fr 340px; gap:20px; padding:20px; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
+  h2 { font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:0 0 10px; font-weight:600; }
+  .floor { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; }
+  .room { background:var(--card); border:2px solid var(--line); border-radius:10px; padding:12px; min-height:112px; position:relative; }
+  .room .id { font-family:ui-monospace,Consolas,monospace; font-size:14px; }
+  .room .lbl { margin-top:30px; font-size:14px; }
+  .room .sim { position:absolute; top:10px; right:10px; font-size:10px; color:var(--muted); border:1px solid var(--line); border-radius:4px; padding:1px 5px; }
+  .room.board { border-color:#fff; }
+  .room.board .sim { color:#fff; border-color:#fff; }
+  .s-IN_USE,.s-BOOKED { background:#3a1416; border-color:var(--red); }
+  .s-SUSPECT,.s-GRACE,.s-HELD { background:#3a2c08; border-color:var(--amber); border-style:dashed; }
+  .s-FREE,.s-RELEASED,.s-PICK,.s-UNDO { background:#0f2c19; border-color:var(--green); }
+  .s-CLAIMED { background:#0d2433; border-color:var(--blue); }
+  .s-CONFLICT { background:#0d2433; border-color:var(--blue); border-style:dashed; }
+  .corridor { grid-column:1/-1; color:var(--muted); font-family:ui-monospace,Consolas,monospace; font-size:12px; padding:6px 10px; background:#151a20; border-radius:6px; }
+  .bar { height:6px; background:#2a3038; border-radius:3px; margin-top:8px; overflow:hidden; }
+  .bar i { display:block; height:100%; background:var(--amber); }
+  .stats { display:flex; gap:24px; margin:18px 0 8px; flex-wrap:wrap; }
+  .stat b { display:block; font-size:24px; }
+  .stat span { color:var(--muted); font-size:12px; }
+  .log { font-family:ui-monospace,Consolas,monospace; font-size:12px; background:#0b0e11; border:1px solid var(--line); border-radius:8px; padding:10px; height:230px; overflow:auto; white-space:pre-wrap; }
+  .phone { background:#000; border:8px solid #2a2f36; border-radius:28px; padding:16px 14px; min-height:470px; }
+  .phone .top { text-align:center; color:var(--muted); font-size:12px; margin-bottom:10px; }
+  .booking { background:#151a20; border-radius:12px; padding:10px 12px; margin-bottom:12px; }
+  .booking small { color:var(--muted); }
+  .note { background:#1d232b; border-radius:12px; padding:10px 12px; margin-bottom:10px; font-size:14px; }
+  .note.ask { border-left:4px solid var(--amber); } .note.warn { border-left:4px solid var(--red); }
+  .note time { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
+  button { font:inherit; border:0; border-radius:8px; padding:8px 12px; cursor:pointer; color:#fff; background:#3a4250; }
+  button.primary { background:var(--blue); }
+  button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
+  .actions { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
+  .controls { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
+  .controls .row { display:flex; gap:8px; flex-wrap:wrap; margin-bottom:8px; }
+  .tag { font-size:11px; color:var(--amber); }
+</style>
+</head>
+<body>
+<header>
+  <h1>Building Z, floor 1 - bookings</h1>
+  <span id="link" class="link">no board link</span>
+  <span class="link">Z.1.09 mirrors the door panel. The other rooms are a simulated backdrop.</span>
+</header>
+<main>
+  <section>
+    <h2>Floor (live)</h2>
+    <div class="floor" id="floor"></div>
+    <div class="stats">
+      <div class="stat"><b id="st-rel">0</b><span>ghost bookings handed back</span></div>
+      <div class="stat"><b id="st-claim">0</b><span>walk-in claims</span></div>
+      <div class="stat"><b id="st-conf">0</b><span>conflicts resolved at the door</span></div>
+    </div>
+    <h2>Board events (every decision comes from the board)</h2>
+    <div class="log" id="log"></div>
+    <div class="controls">
+      <h2>Demo inputs</h2>
+      <div class="row">
+        <button data-k="btn1">BTN1</button><button data-k="btn2">BTN2</button>
+        <button data-k="state">print state</button><button data-k="restart">restart demo</button>
+      </div>
+      <div class="row">
+        <span class="tag">SIMULATED raw sensor signals:</span>
+        <button data-k="talk">mic level: talking</button><button data-k="quiet">mic level: quiet</button>
+        <button data-k="motion">motion pulse</button><button data-k="door">door pulse</button>
+      </div>
+    </div>
+  </section>
+  <aside>
+    <h2>Booker's phone (Tom, tutor)</h2>
+    <div class="phone">
+      <div class="top">Campus Rooms</div>
+      <div class="booking" id="booking"></div>
+      <div id="notes"></div>
+    </div>
+  </aside>
+</main>
+<script>
+const ORDER = [["Z.1.08","Z.1.09","Z.1.10"],["corridor"],["Z.1.11","Z.1.12",null]];
+const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+async function send(k) { await fetch("/api/send/" + k, {method: "POST"}); refresh(); }
+document.querySelectorAll("button[data-k]").forEach(b => b.onclick = () => send(b.dataset.k));
+let lastLog = "";
+async function refresh() {
+  let s;
+  try { s = await (await fetch("/api/state")).json(); } catch (e) { return; }
+  const link = document.getElementById("link");
+  const fresh = s.board_age_s !== null && s.board_age_s < 8;
+  link.textContent = s.link === "none" ? "no board link" :
+      `${s.link} - ${fresh ? "board alive" : "no data for " + (s.board_age_s === null ? "-" : Math.round(s.board_age_s) + " s")}`;
+  link.className = "link " + (s.link.startsWith("REPLAY") ? "replay" : fresh ? "ok" : "");
+  const f = document.getElementById("floor"); f.innerHTML = "";
+  for (const row of ORDER) for (const id of row) {
+    if (id === "corridor") { f.insertAdjacentHTML("beforeend", '<div class="corridor">corridor</div>'); continue; }
+    if (!id) { f.insertAdjacentHTML("beforeend", "<div></div>"); continue; }
+    const r = s.rooms[id] || {};
+    const board = !r.simulated;
+    const bar = board && r.empty != null && ["BOOKED","IN_USE","SUSPECT","GRACE","HELD"].includes(r.state)
+      ? `<div class="bar" title="looks empty ${r.empty}%"><i style="width:${r.empty}%"></i></div>` : "";
+    f.insertAdjacentHTML("beforeend",
+      `<div class="room s-${esc(r.state)} ${board ? "board" : ""}"><span class="id">${id}</span>
+       <span class="sim">${board ? "BOARD" : "simulated"}</span>
+       <div class="lbl">${esc(r.label)}${board && r.t ? " - " + esc(r.t) : ""}</div>${bar}</div>`);
+  }
+  document.getElementById("st-rel").textContent = s.stats.released;
+  document.getElementById("st-claim").textContent = s.stats.claims;
+  document.getElementById("st-conf").textContent = s.stats.conflicts;
+  const b = s.booking;
+  document.getElementById("booking").innerHTML =
+    `<b>${esc(b.room)}</b> ${esc(b.slot)}<br><small>${esc(b.who)}</small><br>Status: <b>${esc(b.status)}</b>`;
+  document.getElementById("notes").innerHTML = s.phone.slice().reverse().map(n =>
+    `<div class="note ${esc(n.kind)}"><time>${esc(n.at)}</time>${esc(n.text)}
+     ${n.actions.length ? `<div class="actions">${n.actions.includes("hold") ? '<button class="primary" data-a="hold">Still coming</button>' : ""}
+       ${n.actions.includes("arrive") ? '<button data-a="arrive">I\'m here</button>' : ""}</div>` : ""}</div>`).join("");
+  document.querySelectorAll("button[data-a]").forEach(x => x.onclick = () => send(x.dataset.a));
+  const log = s.events.map(e => `${e.at}  ${e.t ?? ""}  ${e.ev.padEnd(18)} ${e.state ?? ""}  empty=${e.empty ?? "-"}%` +
+      (e.until ? `  until=${e.until}` : "") + (e.by ? `  by=${e.by}` : "") + (e.rule ? `  rule=${e.rule}` : "")).join("\n");
+  if (log !== lastLog) { const el = document.getElementById("log"); el.textContent = log; el.scrollTop = el.scrollHeight; lastLog = log; }
+}
+refresh(); setInterval(refresh, 700);
+</script>
+</body>
+</html>

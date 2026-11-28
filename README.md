@@ -42,7 +42,9 @@ Every decision runs on the board. The server only mirrors state and forwards the
 | Motion sensor | **SIMULATED** raw pulse (`m`) | The kit has no PIR or radar |
 | Door contact | **SIMULATED** raw pulse (`d`) | |
 | Booker "still coming" / booker check-in | **SIMULATED** booking-app messages (`h` / `b`), via the mock server in M3 | These are a human's own answers, not sensor decisions |
-| Booking data, booker notification | **Off-board, mock** (M3: Python server on the Live Lab PC) | |
+| Booking data, floor view, booker's phone | **Off-board, mock**: `server/booking_server.py` (Python stdlib) on the Live Lab PC, page at `localhost:8000` | It mirrors board events and forwards the booker's answers. It never decides |
+| Board ↔ server link | **USB-UART** (KitProg3, COM4) in the demo. The server also listens for the same JSON lines over **TCP** (`--tcp 50007`), the Wi-Fi path | Not done: Wi-Fi. On this kit Wi-Fi runs on the CM33, our app on the CM55, so it needs an inter-core link plus the Wi-Fi stack merged into the LVGL app. Too risky without a local build. Next step |
+| Laptop emulator (`--emulate`) | **Testing only**: real `room_core` on the laptop, labelled EMULATOR on the page | Never used as "the board" |
 | Sound / chimes | **Not used** | The kit speaker isn't fitted, and the lab can't play kit audio |
 
 ## Repository

@@ -1,0 +1,75 @@
+"""End-to-end test: booking server + board emulator (real room_core).
+
+    sh firmware/test/run_tests.sh        # builds build/board_emu.exe
+    python server/test_server_e2e.py
+
+Runs the whole flow through the HTTP API, the same way the web page does.
+Takes about 2 minutes (the emulator runs in real time at demo speed 10).
+"""
+import json
+import subprocess
+import sys
+import time
+import urllib.request
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+PORT = 8765
+BASE = f"http://localhost:{PORT}"
+
+
+def get():
+    with urllib.request.urlopen(BASE + "/api/state", timeout=3) as r:
+        return json.load(r)
+
+
+def send(k):
+    urllib.request.urlopen(urllib.request.Request(BASE + "/api/send/" + k, method="POST"), timeout=3).read()
+
+
+def wait_state(st, timeout):
+    t0 = time.time()
+    while time.time() - t0 < timeout:
+        s = get()
+        if s["rooms"]["Z.1.09"].get("state") == st:
+            return s
+        time.sleep(0.3)
+    raise AssertionError(f"timeout waiting for {st}, room is {get()['rooms']['Z.1.09']}")
+
+
+def main():
+    srv = subprocess.Popen([sys.executable, str(HERE / "booking_server.py"), "--emulate", "--http", str(PORT)])
+    try:
+        time.sleep(1.5)
+        send("restart")
+        wait_state("BOOKED", 15); print("ok BOOKED")
+        wait_state("SUSPECT", 45); print("ok SUSPECT")
+        s = wait_state("GRACE", 25); print("ok GRACE")
+        assert any("Still coming?" in n["text"] for n in s["phone"]), "booker not notified"
+        print("ok booker notified")
+        send("hold")
+        s = wait_state("HELD", 5); print("ok HELD via the phone")
+        send("talk"); s = wait_state("IN_USE", 6); send("quiet"); print("ok voices -> release cancelled")
+        assert any("someone is in the room" in n["text"] for n in s["phone"])
+        s = wait_state("SUSPECT", 30); s = wait_state("GRACE", 50); print("ok GRACE again")
+        send("hold"); time.sleep(1)
+        assert any("already used" in n["text"] for n in get()["phone"]), "second hold not refused"
+        print("ok second hold refused")
+        wait_state("RELEASED", 40); print("ok RELEASED")
+        send("btn1"); wait_state("PICK", 3); send("btn1"); wait_state("UNDO", 3)
+        wait_state("CLAIMED", 15); print("ok CLAIMED")
+        send("arrive"); s = wait_state("CONFLICT", 3)
+        assert any("Fair rule" in n["text"] for n in s["phone"]); print("ok CONFLICT on the phone")
+        send("btn1"); s = wait_state("CLAIMED", 3)
+        assert s["stats"] == {"released": 1, "minutes_recovered": 0, "claims": 1, "conflicts": 1}, s["stats"]
+        assert s["booking"]["status"] == "resumes after the walk-in", s["booking"]
+        print("ok resolved:", s["booking"]["status"])
+        print("E2E PASS")
+    finally:
+        srv.terminate()
+        if sys.platform == "win32":
+            subprocess.run(["taskkill", "/IM", "board_emu.exe", "/F"], capture_output=True)
+
+
+if __name__ == "__main__":
+    main()

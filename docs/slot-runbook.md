@@ -1,0 +1,32 @@
+# Live Lab slot runbook (M1: door panel on the board)
+
+Goal of the slot: our firmware runs on the board, then we record one full demo run.
+Bring: `dist/door-panel-upload.zip` (from `python tools/make_bundle.py`), this page, and a screen recorder (OBS or Win+Alt+R) running on **your laptop**.
+
+## Before the slot (laptop)
+- [ ] `python tools/make_bundle.py` → `dist/door-panel-upload.zip`
+- [ ] Screen recorder ready, browser mic allowed for the Live Lab page.
+
+## Minute by minute
+
+| Min | Do | Check / capture |
+|---|---|---|
+| 0 | Connect, wait for **Ready**, switch to **Developer Workspace**. Set **Boot switch = ON** (the workspace sets it OFF when it opens). | Screenshot of the controls |
+| 2 | On the lab PC, open a terminal (VS Code → Terminal, or `modus-shell`). Run `python --version`, `dir C:\Users\DELL\ModusToolbox`, `git ls-remote https://github.com/Infineon/mtb-example-psoc-edge-gfx-lvgl-demo HEAD` | **Write down the ModusToolbox `tools_3.x` version** and whether GitHub is reachable |
+| 4 | Live Lab **File Upload** → `door-panel-upload.zip`. It lands in `C:\Users\DELL\AppData\Local\Programs\Imagimob Studio\USER_UPLOADED_FILE\`. Unzip it to `C:\Users\DELL\door-panel` | `install_into_example.py` is there |
+| 6 | Create the app: Eclipse/VS Code → **New Application** → BSP **KIT_PSE84_EVAL_EPC2** → **Graphics LVGL Demo** (v2.7.0 needs tools 3.8+; with 3.6/3.7, pick the newest older release the dialog offers). If the workspace already has a `PSOC_Edge_Graphics_LVGL_Demo`, copy that instead. | App folder holds `proj_cm33_s`, `proj_cm33_ns`, `proj_cm55` |
+| 12 | `python C:\Users\DELL\door-panel\install_into_example.py <app folder>` | Prints `[1/3] [2/3] [3/3] done` |
+| 13 | Build: in the app folder `make build -j8 TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug` (or Eclipse **Build Application**). | Note build time. On errors, copy the first error into chat |
+| 20 | Program: `make program TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug` (or Eclipse launch **Program Application**). | |
+| 22 | Tera Term → Serial **COM4**, 115200 8N1. Press **RESET** if nothing prints. Tera Term → File → **Log** to save the serial log. | Help text + `{"ev":"boot"...}` lines; Camera 2 shows the red "Booked" panel |
+| 24 | Smoke test: press Live Lab **BTN1**, then **BTN2**; type `s`; when the picker is up, move the **potentiometer**. | `{"ev":"button"...}` lines; LEDs on Camera 1; the picker selection follows the dial |
+| 26 | Type `r` (restart), start the recorder, and run `docs/demo-script.md` once end to end (~4 min). | Full recording + serial log |
+| 32 | Optional M2 check: type `q`, then talk into your browser mic (lab speaker → board mics). Only meaningful after the M2 mic build. | |
+| 50 | Stop. Save the Tera Term log. Download the power graphs (CSV) if you want them for the pitch. | |
+
+## If something goes wrong
+- **Panel stays black / coloured screens**: switch to Carousel and back, press RESET, or unplug and plug in the lab (Live Lab known issue).
+- **Serial stops after `pot: init SAR ADC...`** (the CM55 can't reach the ADC): rerun the installer with `--no-pot` and rebuild. The picker still works with BTN2 ("Next option") and `/pot N`.
+- **Build error in `door/`**: copy the first error into chat. Every board-specific call is in `door_app.c`.
+- **Live Lab buttons don't reach the board**: type `1` / `2` in Tera Term (same input path as the buttons, but say so in the recording).
+- **No build at all** (tools too old for any LVGL release): flash the stock example to prove the board path, and record the full flow in the host simulator (`python firmware/sim/build_sim.py`). Label it clearly as a simulation.

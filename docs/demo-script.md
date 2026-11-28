@@ -1,0 +1,40 @@
+# Demo script: "The room that hands itself back"
+
+Board: room **Z.1.09** door panel. Demo clock starts at 13:59 and runs at **speed 10** (1 room minute = 6 real seconds; `/speed N` changes it).
+Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys are typed in Tera Term on the lab PC (COM4).
+**Marked SIMULATED** = a raw sensor signal we inject because the lab has no such sensor or nobody can stand in the room. The board still makes every decision.
+
+## Part A: main flow (about 2:30)
+
+| Real time | Do | Panel / LEDs | Say |
+|---|---|---|---|
+| 0:00 | Type `r` (restart). | Green "Free until 14:00" | "This is the door panel of Z.1.09. It's 13:59." |
+| 0:06 | Nothing. | Red "Booked, Tutoring group 14:00-16:00". LEDs red + blue = reserved | "The tutoring group booked it at 14:00. Nobody comes." |
+| 0:06–0:34 | Nothing (room is quiet: mic level ~15, no motion, no door). | Evidence lines count up: "No voices for 3 min", "No movement for 3 min". The "Looks empty" bar fills | "The panel builds its own evidence from sound level, motion and the door, and shows it in plain words." |
+| 0:34 | Nothing. | **Amber** "Booked, but looks empty". LEDs red + green (amber) | "At 60 % it says so to the corridor. Nothing is taken away yet." |
+| 0:49 | Nothing. Point at Tera Term: `{"ev":"grace",...,"notify":true}` | "Releasing soon", 5:00 countdown, amber LEDs pulse | "At 85 % it notifies the booker and starts a fair, visible countdown. The booker could answer 'still coming' once." |
+| 1:19 | Nothing. | Green **"Free now"**: "Tutoring group didn't show up, released 14:12" | "No one came. The room hands itself back." |
+| 1:25 | **Lena**: press Live Lab **BTN1** ("Use this room"). | Picker: 30 min / 1 hour / Until 16:00 | "Lena needs it for her study group. One button." |
+| 1:30 | Turn the **potentiometer**, end on "1 hour". Press **BTN1** (Confirm). | "Yours until 15:12", 10 s undo bar | "She picks a duration with the dial and confirms." |
+| 1:35 | **Mistake**: press **BTN2** (Undo). | "Undone - nothing was booked" | "Wrong button? Undo within 10 seconds." |
+| 1:40 | **BTN1**, **BTN1** (confirm), wait 10 s. | "In use until 15:12". LEDs green + blue | "Now it's hers, and the panel tells the booking system." |
+| 1:55 | Type `b` (booking app: the tutor checks in late). | Blue **"Tutoring group has arrived"**: fair rule, 20 s timer | "The tutor shows up at 14:14. Instead of a fight at the door, the panel explains what happened and proposes a fair rule." |
+| 2:00 | Press **BTN1** ("OK, resume at 15:12"). | "Agreed: booked group resumes at 15:12" | "Lena keeps the room until 15:12, then the tutoring slot resumes. With no answer, the panel applies the same rule by itself." |
+
+## Part B: the quiet person (about 0:40)
+
+| Real time | Do | Panel | Say |
+|---|---|---|---|
+| 2:10 | Type `/speed 30` + Enter (restarts the demo 3× faster). | Booked → amber → "Releasing soon" in ~17 s | "What if someone is in there, quietly reading?" |
+| 2:30 | During the countdown, type `v` (SIMULATED mic: people talking, level 70), wait 3 s, then `q`. With the M2 mic build: **talk into your browser mic** instead (it plays through the lab speaker next to the board). | "Someone's here - keeping the booking." Back to red "In use" | "Two seconds of steady voices and it backs off by itself. One bang or a door alone isn't enough, and a fan that runs for a minute stops counting." |
+| 2:40 | `/speed 10` + Enter. | | |
+
+## Other mistakes to show if there is time
+- In the picker, wait 15 s without input → "No choice made - nothing changed".
+- During the countdown, type `h` (booker "still coming") → "Booker is on the way", held once. Type `h` again → "Hold already used once".
+- `m` (SIMULATED motion pulse) during "looks empty" → back to "In use".
+- `d` (SIMULATED door pulse) alone during the countdown → nothing changes (weak evidence).
+
+## Fallbacks
+- Live Lab button not reacting → type `1` / `2` (same code path), and say so.
+- Panel stream frozen → right-click → Reload Frame. The serial log still proves every step.

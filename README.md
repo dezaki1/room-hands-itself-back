@@ -1,0 +1,87 @@
+# The room that hands itself back
+
+**AAU Campus Compile, Infineon Challenge 01: Smart Campus Room Assistant** on the Infineon PSOC™ Edge E84 Evaluation Kit (KIT_PSE84_EVAL), run remotely in the Infineon Live Lab.
+
+Lena, a 2nd-semester student in exam week, needs a room for her study group at 14:00. Every room on the floor says "booked", but several are empty: people book "just in case" and never show up (ghost bookings).
+The door panel of room Z.1.09 doesn't just show a status. It **builds its own evidence** that the room is empty, **explains** that evidence on screen, runs a **fair, visible release** (notify the booker, countdown, one "still coming" hold), and lets the next person take the room with one button, a dial and a 10-second undo. If someone is quietly inside, it **backs off by itself**. If the booker turns up after the room was handed on, it **resolves the conflict** with a stated rule instead of a fight at the door.
+
+![door panel states](docs/screens/03_grace.png)
+
+## Architecture
+
+```
+            ┌──────────────────── PSOC Edge E84 board (CM55 core) ─────────────────────┐
+ BTN1/BTN2 ─┤ door_app.c  (glue)                                                       │
+ pot (ADC) ─┤   raw inputs ──► room_core.c  presence fusion · state machine · timers   │
+ PDM mic*  ─┤                      release · claim · undo · conflict rules            │
+ UART RX   ─┤                       │ view model        │ JSON events                  │
+            │                       ▼                   ▼                              │
+            │               door_ui.c (LVGL)       UART TX / Wi-Fi (M3)                │
+            │             4.3" panel + LEDs                                            │
+            └───────────────────────────────────────────┬──────────────────────────────┘
+                                                        │ events: grace, released, claimed, conflict…
+                                        ┌───────────────▼─────────────────┐
+                                        │ mock booking server (lab PC,M3) │  mirrors bookings,
+                                        │ "notify booker", floor view     │  never decides
+                                        └─────────────────────────────────┘
+ * M2
+```
+
+Every decision runs on the board. The server only mirrors state and forwards the booker's own answers ("still coming", "I'm here").
+
+## What is real, simulated, or off-board
+
+| Signal / function | Status | Notes |
+|---|---|---|
+| State machine, presence fusion, timers, release, claim, undo, conflict rules | **Real, on the board (CM55)** | `firmware/core/room_core.c`, unit-tested on the laptop |
+| Door panel UI (LVGL on the 4.3" display) | **Real** | Visible on Live Lab Camera 2 |
+| USER BTN1 / BTN2 | **Real** | Pressed through the Live Lab controls. Touch on the panel does the same, but nobody can touch the screen remotely |
+| Potentiometer = duration dial | **Real** (SAR ADC) | Fallback: BTN2 "Next option" |
+| LEDs (red, green, blue) | **Real** | Corridor light, visible on Camera 1 |
+| Microphone sound level / voice activity | M1: **SIMULATED** level typed over UART (`v` / `q` / `/snd N`). M2: **real** PDM mic, with sound played into the lab through the browser mic → lab speaker | The board does the voice-activity logic either way. Audio is never stored or sent |
+| Motion sensor | **SIMULATED** raw pulse (`m`) | The kit has no PIR or radar |
+| Door contact | **SIMULATED** raw pulse (`d`) | |
+| Booker "still coming" / booker check-in | **SIMULATED** booking-app messages (`h` / `b`), via the mock server in M3 | These are a human's own answers, not sensor decisions |
+| Booking data, booker notification | **Off-board, mock** (M3: Python server on the Live Lab PC) | |
+| Sound / chimes | **Not used** | The kit speaker isn't fitted, and the lab can't play kit audio |
+
+## Repository
+
+| Path | What |
+|---|---|
+| `firmware/core/` | `room_core.c/.h`: hardware-free brain (C99, no malloc, no float) |
+| `firmware/app/` | `door_ui.c/.h`: LVGL v9 door panel (800×480) |
+| `firmware/board/` | `door_app.c/.h`: PSOC Edge glue (GPIO, SAR ADC, UART, mic) |
+| `firmware/test/` | host unit tests (`sh firmware/test/run_tests.sh`) |
+| `firmware/sim/` | host simulator: real core + UI on LVGL, renders `docs/screens/*.png` |
+| `tools/install_into_example.py` | installs the firmware into Infineon's `gfx-lvgl-demo` app (two hooks in `main.c`, two fonts in `lv_conf.h`) |
+| `tools/make_bundle.py` | builds `dist/door-panel-upload.zip` for the Live Lab File Upload |
+| `docs/` | recon, slot runbook, demo script, pitch outline, screenshots |
+
+## Build and flash
+
+The firmware is an overlay on Infineon's **PSOC Edge Graphics LVGL Demo** (v2.7.0, ModusToolbox 3.8+, BSP `KIT_PSE84_EVAL_EPC2`, Boot switch ON).
+
+1. `python tools/make_bundle.py`, then upload `dist/door-panel-upload.zip` with the Live Lab File Upload and unzip it on the lab PC.
+2. Create the LVGL demo app for `KIT_PSE84_EVAL_EPC2` in ModusToolbox.
+3. `python install_into_example.py <app folder>` (add `--no-pot` if the ADC isn't reachable from the CM55, `--mic` for the real mic in M2).
+4. `make build -j8 TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug`, then `make program`.
+5. Tera Term on COM4, 115200. Press `?` for the console keys.
+
+The step-by-step version is in `docs/slot-runbook.md`, and the demo itself in `docs/demo-script.md`.
+
+### On the laptop (no board)
+```
+pip install ziglang pillow
+sh firmware/test/run_tests.sh          # 68 checks
+python firmware/sim/build_sim.py       # renders docs/screens/*.png
+```
+
+## Design choices (and why)
+- **Evidence, not a guess.** Empty confidence = weighted "time since last signal" per channel (voice 45 %, motion 40 %, door 15 %, each saturating at 8 / 10 / 15 min). It's simple enough to explain on the panel in one line per channel. "Looks empty" at 60 %, release countdown at 85 %.
+- **Voice = sustained activity.** The sound level must stay above an adaptive noise floor for 1.5 s (with short pauses allowed). A single bang doesn't count, and a constant sound for over a minute (fan, projector) is learned as background.
+- **A door event alone is weak.** It could be someone leaving, so it can't stop a release.
+- **Fairness.** The booker is notified and may say "still coming" once (+10 min). If the booker arrives after a walk-in has claimed the room, the walk-in keeps it until the chosen end, then the booking resumes. The booker can also take a free room instead. With no answer within 20 s, the panel applies the default rule.
+- **Mistakes.** Every claim has a 10 s undo. The picker times out to the previous state. "Leave early" releases the room again.
+- **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = looks empty, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing.
+- **Privacy**: no camera, no audio stored or sent. Only a 0–100 sound level and decisions leave the board's logic.

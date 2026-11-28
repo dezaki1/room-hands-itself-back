@@ -26,7 +26,7 @@ Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys ar
 | Real time | Do | Panel | Say |
 |---|---|---|---|
 | 2:10 | Type `/speed 30` + Enter (restarts the demo 3× faster). | Booked → amber → "Releasing soon" in ~17 s | "What if someone is in there, quietly reading?" |
-| 2:30 | During the countdown, type `v` (SIMULATED mic: people talking, level 70), wait 3 s, then `q`. With the M2 mic build: **talk into your browser mic** instead (it plays through the lab speaker next to the board). | "Someone's here - keeping the booking." Back to red "In use" | "Two seconds of steady voices and it backs off by itself. One bang or a door alone isn't enough, and a fan that runs for a minute stops counting." |
+| 2:30 | During the countdown, **talk into your browser mic** for ~3 s (M2 build: it plays through the lab speaker, the board's PDM mic hears it, and the CM55 detects voice). Fallback (M1 build or no audio path): type `v` (SIMULATED level 70), wait 3 s, then `q`, and say it's simulated. | "Someone's here - keeping the booking." Back to red "In use" | "Two seconds of steady voices and it backs off by itself. One bang or a door alone isn't enough, and a fan that runs for a minute stops counting." |
 | 2:40 | `/speed 10` + Enter. | | |
 
 ## Other mistakes to show if there is time

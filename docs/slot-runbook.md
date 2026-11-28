@@ -15,13 +15,13 @@ Bring: `dist/door-panel-upload.zip` (from `python tools/make_bundle.py`), this p
 | 2 | On the lab PC, open a terminal (VS Code → Terminal, or `modus-shell`). Run `python --version`, `dir C:\Users\DELL\ModusToolbox`, `git ls-remote https://github.com/Infineon/mtb-example-psoc-edge-gfx-lvgl-demo HEAD` | **Write down the ModusToolbox `tools_3.x` version** and whether GitHub is reachable |
 | 4 | Live Lab **File Upload** → `door-panel-upload.zip`. It lands in `C:\Users\DELL\AppData\Local\Programs\Imagimob Studio\USER_UPLOADED_FILE\`. Unzip it to `C:\Users\DELL\door-panel` | `install_into_example.py` is there |
 | 6 | Create the app: Eclipse/VS Code → **New Application** → BSP **KIT_PSE84_EVAL_EPC2** → **Graphics LVGL Demo** (v2.7.0 needs tools 3.8+; with 3.6/3.7, pick the newest older release the dialog offers). If the workspace already has a `PSOC_Edge_Graphics_LVGL_Demo`, copy that instead. | App folder holds `proj_cm33_s`, `proj_cm33_ns`, `proj_cm55` |
-| 12 | `python C:\Users\DELL\door-panel\install_into_example.py <app folder>` | Prints `[1/3] [2/3] [3/3] done` |
+| 12 | `python C:\Users\DELL\door-panel\install_into_example.py <app folder> --mic` (real PDM microphone). If the build then fails inside `door_mic.c`, run the same command **without** `--mic` and rebuild: that's M1 with the simulated level. | Prints `[1/3] [2/3] [3/3] done` |
 | 13 | Build: in the app folder `make build -j8 TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug` (or Eclipse **Build Application**). | Note build time. On errors, copy the first error into chat |
 | 20 | Program: `make program TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug` (or Eclipse launch **Program Application**). | |
 | 22 | Tera Term → Serial **COM4**, 115200 8N1. Press **RESET** if nothing prints. Tera Term → File → **Log** to save the serial log. | Help text + `{"ev":"boot"...}` lines; Camera 2 shows the red "Booked" panel |
 | 24 | Smoke test: press Live Lab **BTN1**, then **BTN2**; type `s`; when the picker is up, move the **potentiometer**. | `{"ev":"button"...}` lines; LEDs on Camera 1; the picker selection follows the dial |
-| 26 | Type `r` (restart), start the recorder, and run `docs/demo-script.md` once end to end (~4 min). | Full recording + serial log |
-| 32 | Optional M2 check: type `q`, then talk into your browser mic (lab speaker → board mics). Only meaningful after the M2 mic build. | |
+| 25 | **Mic calibration** (`--mic` build): the help text says `mic: REAL PDM microphone`. Type `l` to stream levels. Stay silent for 5 s (note the `level` and `floor`, expect ~20–35), then talk or play speech into your **browser mic** for 5 s (it plays from the lab speaker next to the board). Expect the level to jump by 15 or more and `"voice":1`. Type `l` again to stop. If the jump is smaller, set `/margin 8` (or `/margin 6`). If it's 0 all the time, use `v`/`q` and say the mic is simulated. | Write down the silent and speech levels |
+| 27 | Type `r` (restart), start the recorder, and run `docs/demo-script.md` once end to end (~4 min). | Full recording + serial log |
 | 50 | Stop. Save the Tera Term log. Download the power graphs (CSV) if you want them for the pitch. | |
 
 ## If something goes wrong

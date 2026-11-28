@@ -106,6 +106,7 @@ typedef struct
     int32_t      noise_floor_q8;  /* adaptive floor, level * 256         */
     uint32_t     loud_since_ms;   /* 0xFFFFFFFF = currently quiet        */
     uint32_t     last_loud_ms;
+    uint32_t     warm_until_ms;   /* noise-floor learning after (re)start */
     bool         voice_now;       /* sustained activity right now        */
     uint8_t      empty_pct;       /* fused "room is empty" confidence    */
 

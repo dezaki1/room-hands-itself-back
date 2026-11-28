@@ -189,6 +189,7 @@ void room_init(room_t *r, const room_cfg_t *cfg, uint32_t now_ms)
     r->last_door_s    = t;
     r->noise_floor_q8 = 20 * 256;
     r->loud_since_ms  = LOUD_NONE;
+    r->warm_until_ms  = now_ms + 2000u;
     r->booking_live   = true;
     r->option         = 1u;
     set_state(r, booking_running(r, t) ? RS_BOOKED : RS_FREE);
@@ -360,15 +361,21 @@ void room_sound(room_t *r, uint32_t now_ms, uint8_t level)
     r->sound_level = level;
 
     int32_t x     = (int32_t)level * 256;
+
+    /* warm-up: the first seconds only learn what this room sounds like */
+    if (r->now_ms < r->warm_until_ms)
+    {
+        r->noise_floor_q8 += (x - r->noise_floor_q8) / 4;
+        return;
+    }
+
     int32_t floor = r->noise_floor_q8 / 256;
     bool loud     = (int32_t)level >= floor + (int32_t)r->cfg.voice_margin;
 
-    if (!loud)
-    {
-        /* track the quiet room: fast down, slow up */
-        if (x < r->noise_floor_q8) { r->noise_floor_q8 = x; }
-        else                       { r->noise_floor_q8 += (x - r->noise_floor_q8) / 32; }
-    }
+    /* track the quiet room: fast down, slow up; very slow up while loud */
+    if (x < r->noise_floor_q8) { r->noise_floor_q8 = x; }
+    else if (!loud)            { r->noise_floor_q8 += (x - r->noise_floor_q8) / 32; }
+    else                       { r->noise_floor_q8 += (x - r->noise_floor_q8) / 256; }
 
     if (loud)
     {

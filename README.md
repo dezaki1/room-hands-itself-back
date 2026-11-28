@@ -38,7 +38,7 @@ Every decision runs on the board. The server only mirrors state and forwards the
 | USER BTN1 / BTN2 | **Real** | Pressed through the Live Lab controls. Touch on the panel does the same, but nobody can touch the screen remotely |
 | Potentiometer = duration dial | **Real** (SAR ADC) | Fallback: BTN2 "Next option" |
 | LEDs (red, green, blue) | **Real** | Corridor light, visible on Camera 1 |
-| Microphone sound level / voice activity | M1: **SIMULATED** level typed over UART (`v` / `q` / `/snd N`). M2: **real** PDM mic, with sound played into the lab through the browser mic → lab speaker | The board does the voice-activity logic either way. Audio is never stored or sent |
+| Microphone sound level / voice activity | **Real** PDM mic on the CM55 (`--mic` build, `firmware/board/door_mic.c`). The sound reaches the lab through our browser mic → lab speaker → board mic. Fallback: **SIMULATED** level typed over UART (`v` / `q` / `/snd N`), printed as `"ev":"sim"` | The ISR keeps only energy and zero crossings, never samples. Voice = level above an adaptive noise floor for 1.5 s (pauses up to 0.6 s allowed); the first 2 s after start only learn the floor |
 | Motion sensor | **SIMULATED** raw pulse (`m`) | The kit has no PIR or radar |
 | Door contact | **SIMULATED** raw pulse (`d`) | |
 | Booker "still coming" / booker check-in | **SIMULATED** booking-app messages (`h` / `b`), via the mock server in M3 | These are a human's own answers, not sensor decisions |

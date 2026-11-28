@@ -268,8 +268,82 @@ static void test_views_fit(void)
     }
 }
 
+/* ---- realistic level patterns (what the PDM mic produces every 100 ms) ---- */
+static uint32_t rng = 12345u;
+static int noise(int amp) { rng = rng * 1103515245u + 12345u; return (int)((rng >> 16) % (2u * amp + 1u)) - amp; }
+
+static void feed(room_t *r, int level)
+{
+    if (level < 0) level = 0;
+    if (level > 100) level = 100;
+    now += 100; room_sound(r, now, (uint8_t)level); room_tick(r, now);
+}
+
+/* speech: syllables 200-400 ms at 55-75, pauses 100-300 ms back near the floor */
+static void speech(room_t *r, uint32_t ms, int floor)
+{
+    uint32_t end = now + ms;
+    while (now < end)
+    {
+        int syl = 2 + (noise(1) + 1);            /* 1..3 samples loud */
+        for (int i = 0; i <= syl && now < end; i++) feed(r, 65 + noise(10));
+        int gap = 1 + (noise(1) + 1);            /* 1..3 samples quiet */
+        for (int i = 0; i < gap && now < end; i++) feed(r, floor + noise(3));
+    }
+}
+
+static void test_speech_pattern_detected(void)
+{
+    puts("realistic speech (syllables + pauses) is detected within 3 s");
+    room_t r = fresh();
+    for (int i = 0; i < 100; i++) feed(&r, 28 + noise(3));   /* lab ambient ~ -60 dBFS */
+    uint32_t t0 = now;
+    speech(&r, 5000, 28);
+    CHECK(r.voice_now || r.last_voice_s > cfg.clock_start_s);
+    CHECK(r.state == RS_IN_USE || r.state == RS_FREE);
+    room_t r2 = fresh();
+    for (int i = 0; i < 100; i++) feed(&r2, 28 + noise(3));
+    t0 = now;
+    while (!r2.voice_now && now - t0 < 5000) speech(&r2, 100, 28);
+    printf("  voice detected after %.1f s of speech\n", (now - t0) / 1000.0);
+    CHECK(r2.voice_now && now - t0 <= 3000);
+}
+
+static void test_slam_and_typing_not_voice(void)
+{
+    puts("a door slam or keyboard clicks are not voices");
+    room_t r = fresh();
+    for (int i = 0; i < 50; i++) feed(&r, 28 + noise(3));
+    feed(&r, 95);                                            /* slam */
+    for (int i = 0; i < 30; i++) feed(&r, 28 + noise(3));
+    CHECK(!r.voice_now);
+    for (int k = 0; k < 20; k++)                              /* typing: click every 0.8 s */
+    {
+        feed(&r, 60);
+        for (int i = 0; i < 7; i++) feed(&r, 28 + noise(3));
+    }
+    CHECK(!r.voice_now);
+}
+
+static void test_floor_follows_quiet_room(void)
+{
+    puts("noise floor adapts to a louder quiet room (e.g. ventilation at 40)");
+    room_t r = fresh();
+    for (int i = 0; i < 600; i++) feed(&r, 40 + noise(2));
+    CHECK(r.noise_floor_q8 / 256 >= 35);
+    CHECK(!r.voice_now);
+    room_t r2 = fresh();
+    for (int i = 0; i < 600; i++) feed(&r2, 40 + noise(2));
+    uint32_t t0 = now;
+    while (!r2.voice_now && now - t0 < 5000) speech(&r2, 100, 40);
+    CHECK(r2.voice_now);
+}
+
 int main(void)
 {
+    test_speech_pattern_detected();
+    test_slam_and_typing_not_voice();
+    test_floor_follows_quiet_room();
     test_ghost_release();
     test_voice_cancels_grace();
     test_motion_cancels_suspect();

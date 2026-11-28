@@ -12,10 +12,14 @@
  *   d       SIMULATED raw door-contact pulse
  *   h       booking server: booker answered "still coming"
  *   b       booking server: booker checked in (app / badge)
+ *   l       stream the mic level (calibration), again to stop
  *   s       print state      r  restart the demo      ?  help
  * Lines starting with '/' (finish with Enter):
  *   /snd N      raw mic level 0..100      /pot N   dial 0..1000
  *   /speed N    room seconds per real second (default 10)
+ *   /margin N   voice threshold above the noise floor (default 12)
+ * With the real mic (DOOR_USE_MIC=1) the SIMULATED level from v/q/snd is
+ * combined with it (max of both) and every injection is printed as "sim".
  *****************************************************************************/
 #include "door_app.h"
 #include "door_ui.h"
@@ -43,7 +47,14 @@
 #define POT_VREF_MV     1800
 
 static room_t   s_room;
-static uint8_t  s_sim_level = SIM_QUIET_LEVEL;
+#if DOOR_USE_MIC
+#define SIM_IDLE_LEVEL  0u      /* real mic: no simulated sound by default */
+#else
+#define SIM_IDLE_LEVEL  SIM_QUIET_LEVEL
+#endif
+static uint8_t  s_sim_level = SIM_IDLE_LEVEL;
+static bool     s_stream_mic;
+static uint8_t  s_voice_margin = 12u;
 static uint32_t s_last_sample, s_last_render, s_last_hb;
 static char     s_line[48];
 static uint8_t  s_line_len;
@@ -97,9 +108,10 @@ static void restart(void)
 {
     room_cfg_t cfg;
     room_cfg_default(&cfg);
-    cfg.speed = s_speed;
+    cfg.speed        = s_speed;
+    cfg.voice_margin = s_voice_margin;
     room_init(&s_room, &cfg, now_ms());
-    s_sim_level = SIM_QUIET_LEVEL;
+    s_sim_level = SIM_IDLE_LEVEL;
     print_events();
 }
 
@@ -108,10 +120,11 @@ static void print_state(void)
     room_view_t v;
     room_view(&s_room, &v);
     printf("{\"ev\":\"state\",\"room\":\"%s\",\"t\":\"%s\",\"state\":\"%s\",\"empty\":%u,"
-           "\"sound\":%u,\"voice\":%s,\"pot\":%ld,\"speed\":%lu}\r\n",
+           "\"sound\":%u,\"floor\":%ld,\"voice\":%s,\"pot\":%ld,\"speed\":%lu,\"mic\":%s}\r\n",
            v.room, v.clock, room_state_name(s_room.state), (unsigned)s_room.empty_pct,
-           (unsigned)s_room.sound_level, s_room.voice_now ? "true" : "false",
-           (long)s_pot_permille, (unsigned long)s_speed);
+           (unsigned)s_room.sound_level, (long)(s_room.noise_floor_q8 / 256),
+           s_room.voice_now ? "true" : "false",
+           (long)s_pot_permille, (unsigned long)s_speed, DOOR_USE_MIC ? "true" : "false");
 }
 
 static void print_help(void)
@@ -119,7 +132,10 @@ static void print_help(void)
     printf("\r\n=== Z.1.09 door panel: 'the room that hands itself back' ===\r\n"
            " 1/2 = BTN1/BTN2 | v/q = SIMULATED mic talk/quiet | m = SIMULATED motion\r\n"
            " d = SIMULATED door | h = booker 'still coming' | b = booker checks in\r\n"
-           " s = state | r = restart | /snd N | /pot N | /speed N\r\n\r\n");
+           " s = state | r = restart | l = stream mic level | /snd N | /pot N | /speed N | /margin N\r\n"
+           " mic: %s\r\n\r\n",
+           DOOR_USE_MIC ? "REAL PDM microphone (+ simulated level if injected)"
+                        : "SIMULATED level only (v/q/snd)");
 }
 
 /* ------------------------------------------------------------ console */
@@ -139,6 +155,12 @@ static void run_line(const char *line)
     else if (strcmp(cmd, "pot") == 0)
     {
         room_dial(&s_room, now_ms(), (uint16_t)(arg < 0 ? 0 : (arg > 1000 ? 1000 : arg)));
+    }
+    else if (strcmp(cmd, "margin") == 0 && arg >= 2 && arg <= 60)
+    {
+        s_voice_margin          = (uint8_t)arg;
+        s_room.cfg.voice_margin = s_voice_margin;
+        printf("{\"ev\":\"cfg\",\"margin\":%u}\r\n", (unsigned)s_voice_margin);
     }
     else if (strcmp(cmd, "speed") == 0 && arg > 0 && arg <= 600)
     {
@@ -188,8 +210,9 @@ static void handle_char(char c)
         case 'b': send_input(IN_BOOKER); break;
         case 'v': s_sim_level = SIM_TALK_LEVEL;
                   printf("{\"ev\":\"sim\",\"what\":\"sound\",\"level\":%u}\r\n", SIM_TALK_LEVEL); break;
-        case 'q': s_sim_level = SIM_QUIET_LEVEL;
-                  printf("{\"ev\":\"sim\",\"what\":\"sound\",\"level\":%u}\r\n", SIM_QUIET_LEVEL); break;
+        case 'q': s_sim_level = SIM_IDLE_LEVEL;
+                  printf("{\"ev\":\"sim\",\"what\":\"sound\",\"level\":%u}\r\n", SIM_IDLE_LEVEL); break;
+        case 'l': s_stream_mic = !s_stream_mic; break;
         case 's': print_state(); break;
         case 'r': restart(); break;
         case '?': print_help(); break;
@@ -310,9 +333,21 @@ uint32_t door_app_poll(void)
     {
         s_last_sample = t;
 #if DOOR_USE_MIC
-        uint8_t level = door_mic_level();
+        uint8_t mic   = door_mic_level();
+        uint8_t level = (mic > s_sim_level) ? mic : s_sim_level;
+        if (s_stream_mic)
+        {
+            int32_t db = door_mic_last_dbfs_x10();
+            printf("{\"ev\":\"mic\",\"level\":%u,\"dbfs_x10\":%ld,\"zcr\":%ld,\"floor\":%ld,\"voice\":%d}\r\n",
+                   (unsigned)mic, (long)db, (long)door_mic_last_zcr_permille(),
+                   (long)(s_room.noise_floor_q8 / 256), s_room.voice_now ? 1 : 0);
+        }
 #else
         uint8_t level = s_sim_level;
+        if (s_stream_mic)
+        {
+            printf("{\"ev\":\"mic\",\"level\":%u,\"simulated\":true}\r\n", (unsigned)level);
+        }
 #endif
         room_sound(&s_room, t, level);
 #if DOOR_USE_POT

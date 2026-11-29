@@ -46,6 +46,8 @@
   .note time { display:block; color:var(--muted); font-size:11px; margin-bottom:2px; }
   button { font:inherit; border:0; border-radius:8px; padding:8px 12px; cursor:pointer; color:#fff; background:#3a4250; }
   button.primary { background:var(--blue); }
+  .codein { display:flex; gap:8px; }
+  .codein input { width:140px; font:inherit; padding:8px; border-radius:8px; border:1px solid var(--line); background:#0b0e11; color:var(--text); }
   button:focus-visible { outline:2px solid #fff; outline-offset:2px; }
   .actions { display:flex; gap:8px; margin-top:8px; flex-wrap:wrap; }
   .controls { margin-top:16px; padding-top:12px; border-top:1px solid var(--line); }
@@ -132,8 +134,12 @@ async function refresh() {
   document.getElementById("notes").innerHTML = s.phone.slice().reverse().map(n =>
     `<div class="note ${esc(n.kind)}"><time>${esc(n.at)}</time>${esc(n.text)}
      ${n.actions.length ? `<div class="actions">${n.actions.includes("hold") ? '<button class="primary" data-a="hold">Still coming</button>' : ""}
-       ${n.actions.includes("arrive") ? '<button data-a="arrive">I\'m here</button>' : ""}</div>` : ""}</div>`).join("");
-  document.querySelectorAll("button[data-a]").forEach(x => x.onclick = () => send(x.dataset.a));
+       ${n.actions.includes("arrive") ? '<span class="codein"><input class="code-in" inputmode="numeric" maxlength="4" placeholder="code on the door" aria-label="Check-in code shown on the door"><button data-a="code">I\'m here</button></span>' : ""}</div>` : ""}</div>`).join("");
+  document.querySelectorAll("button[data-a]").forEach(x => x.onclick = () => {
+    if (x.dataset.a !== "code") return send(x.dataset.a);
+    const c = (x.parentElement.querySelector(".code-in") || {}).value || "";
+    if (/^[0-9]{4}$/.test(c)) fetch("/api/code/" + c, {method: "POST"}).then(refresh);
+  });
   const log = s.events.map(e => `${e.at}  ${e.t ?? ""}  ${e.ev.padEnd(18)} ${e.state ?? ""}  empty=${e.empty ?? "-"}%` +
       (e.until ? `  until=${e.until}` : "") + (e.by ? `  by=${e.by}` : "") + (e.rule ? `  rule=${e.rule}` : "")).join("\n");
   document.getElementById("outbox").textContent = (s.outbox || []).join("

@@ -84,6 +84,8 @@ python firmware/sim/build_sim.py       # renders docs/screens/*.png
 
 ## Design choices (and why)
 - **Decisions on screen, scores inside.** The board fuses person detector, voice, motion and door into an internal "room is empty" score (weights in `docs/onboard-ai.md`). The panel never shows a percentage. It shows the decision and one plain fact: "No one has been here since 14:00". "Booked, nobody here" at 60 %, release countdown at 85 %.
+- **Check-in proves you are at the door.** While a booking waits for its group, the panel shows a 4-digit code that changes every 30 s. Checking in from the booking app needs that code (the current or the previous one), so nobody can keep a ghost booking alive from the library. The board checks the code; wrong or old codes are rejected. Pressing the button at the door also checks in. Codes come from a hash of a seed taken at boot from timer and dial noise: fine for a door code, not a cryptographic secret.
+- **Start-up self-test.** At boot the LEDs light red, green, blue in turn, so Camera 1 shows that our firmware is running.
 - **Forgotten items are an overlay, not a state.** A bag left behind is flagged ("Item left behind at 15:12. The last user has been told") but never keeps a booking alive or blocks a release.
 - **Voice = sustained activity.** The sound level must stay above an adaptive noise floor for 1.5 s (with short pauses allowed). A single bang doesn't count, and a constant sound for over a minute (fan, projector) is learned as background.
 - **A door event alone is weak.** It could be someone leaving, so it can't stop a release.

@@ -211,6 +211,7 @@ void room_cfg_default(room_cfg_t *c)
     c->item_confirm_ms  = 3000u;
     c->item_window_s    = 30u * 60u;
     c->item_unclaimed_s = 60u * 60u;
+    c->code_period_ms   = 30000u;
 }
 
 void room_init(room_t *r, const room_cfg_t *cfg, uint32_t now_ms)
@@ -499,6 +500,56 @@ void room_vision(room_t *r, uint32_t now_ms, uint8_t persons, uint16_t change_pm
     }
 }
 
+/* ===================================================== check-in code */
+
+static bool code_state(room_state_t s)
+{
+    return s == RS_BOOKED || s == RS_SUSPECT || s == RS_GRACE || s == RS_HELD;
+}
+
+static uint32_t mix32(uint32_t x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return x;
+}
+
+static int code_for_slot(const room_t *r, uint32_t slot)
+{
+    return (int)(mix32(r->code_seed ^ mix32(slot + 0x9e3779b9u)) % 10000u);
+}
+
+void room_seed(room_t *r, uint32_t seed) { r->code_seed = seed ? seed : 0x5eedu; }
+
+int room_checkin_code(const room_t *r)
+{
+    if (!code_state(r->state) || r->cfg.code_period_ms == 0u) { return -1; }
+    return code_for_slot(r, r->now_ms / r->cfg.code_period_ms);
+}
+
+void room_submit_code(room_t *r, uint32_t now_ms, int code)
+{
+    if (now_ms >= r->now_ms) { r->now_ms = now_ms; }
+    if (!code_state(r->state))
+    {
+        /* after the release there is nothing to check in to: same as arriving late */
+        room_input(r, now_ms, IN_BOOKER);
+        return;
+    }
+    uint32_t slot = r->now_ms / r->cfg.code_period_ms;
+    bool ok = code == code_for_slot(r, slot) || (slot > 0u && code == code_for_slot(r, slot - 1u));
+    if (ok)
+    {
+        room_input(r, now_ms, IN_BOOKER);
+    }
+    else
+    {
+        banner(r, "That code is wrong or expired");
+        emit(r, "checkin_rejected", "\"reason\":\"code\"");
+    }
+}
+
 void room_dial(room_t *r, uint32_t now_ms, uint16_t permille)
 {
     if (now_ms >= r->now_ms) { r->now_ms = now_ms; }
@@ -707,6 +758,13 @@ void room_view(const room_t *r, room_view_t *v)
         {
             snprintf(v->notice, sizeof v->notice, "Item left behind at %s. Reported to lost and found", at);
         }
+    }
+
+    int code = room_checkin_code(r);
+    if (code >= 0)
+    {
+        v->show_code = true;
+        snprintf(v->code, sizeof v->code, "%04d", code);
     }
 
     if (r->state == RS_GRACE || r->state == RS_HELD)

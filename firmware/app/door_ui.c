@@ -45,6 +45,7 @@ static const uint32_t theme_text[4] = { C_TEXT, C_DARK_TEXT, C_TEXT, C_TEXT };
 /* ---- widgets ---- */
 static lv_obj_t *panel, *lbl_room, *lbl_clock, *lbl_title, *lbl_sub, *lbl_detail;
 static lv_obj_t *notice_box, *notice_dot, *notice_lbl;
+static lv_obj_t *code_box, *code_cap, *code_lbl;
 static lv_obj_t *lbl_cd, *lbl_cd_cap, *bar_cd;
 static lv_obj_t *opt_box[ROOM_N_OPTIONS], *opt_lbl[ROOM_N_OPTIONS];
 static lv_obj_t *btn1, *btn1_lbl, *btn1_chip, *btn2, *btn2_lbl, *btn2_chip;
@@ -172,6 +173,15 @@ void door_ui_create(door_ui_input_cb_t on_input, door_ui_option_cb_t on_option)
     lv_obj_set_style_radius(notice_dot, 6, 0);
     notice_lbl = label(notice_box, 40, 14, 364, FONT_M, C_TEXT);
 
+    /* check-in code on the door: typed into the booking app, it proves the
+     * person checking in is standing at this room */
+    code_box = box(scr, 24, 248, 420, 120, C_CARD);
+    lv_obj_set_style_radius(code_box, 14, 0);
+    code_cap = label(code_box, 20, 14, 380, FONT_S, C_MUTED);
+    lv_label_set_text(code_cap, "Check-in code for the app");
+    code_lbl = label(code_box, 20, 44, 0, FONT_XL, C_TEXT);
+    lv_obj_set_style_text_letter_space(code_lbl, 8, 0);
+
     /* countdown */
     lbl_cd     = label(scr, 480, 262, 0, FONT_XL, C_TEXT);
     lbl_cd_cap = label(scr, 480, 322, 296, FONT_S, C_MUTED);
@@ -246,6 +256,8 @@ void door_ui_render(const room_view_t *v)
 
     /* forgotten item: shown beside whatever the room state is */
     bool notice = v->notice[0] != '\0' && !v->show_options;
+    show(code_box, v->show_code);
+    if (v->show_code) { set_text(code_lbl, 6, v->code); notice = false; }
     show(notice_box, notice);
     if (notice) { set_text(notice_lbl, 5, v->notice); }
 

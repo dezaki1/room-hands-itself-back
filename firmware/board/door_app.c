@@ -66,6 +66,7 @@ static uint8_t  s_line_len;
 static bool     s_line_mode;
 static uint32_t s_speed = 10u;
 static int32_t  s_pot_permille = -1;
+static uint32_t s_seed;                 /* check-in code seed, set at start */
 
 /* vision results: written by the vision task (or the console), read here */
 static volatile int16_t  s_vis_persons = -1;     /* -1 = no vision yet */
@@ -126,6 +127,7 @@ static void restart(void)
     cfg.speed        = s_speed;
     cfg.voice_margin = s_voice_margin;
     room_init(&s_room, &cfg, now_ms());
+    room_seed(&s_room, s_seed ^ (now_ms() * 2654435761u));
     s_sim_level = SIM_IDLE_LEVEL;
     print_events();
 }
@@ -170,6 +172,12 @@ static void run_line(const char *line)
     else if (strcmp(cmd, "pot") == 0)
     {
         room_dial(&s_room, now_ms(), (uint16_t)(arg < 0 ? 0 : (arg > 1000 ? 1000 : arg)));
+    }
+    else if (strcmp(cmd, "code") == 0 && arg >= 0 && arg <= 9999)
+    {
+        /* typed into the booking app by the booker, forwarded by the server */
+        room_submit_code(&s_room, now_ms(), (int)arg);
+        print_events();
     }
     else if (strcmp(cmd, "margin") == 0 && arg >= 2 && arg <= 60)
     {
@@ -271,6 +279,21 @@ static void poll_buttons(uint32_t t)
 
 /* ------------------------------------------------------------ LEDs */
 
+/* Start-up self-test: red, green, blue in turn, so Camera 1 shows that this
+ * firmware (not the lab's demo) is running and every LED works. */
+static void led_sweep(void)
+{
+    GPIO_PRT_Type *ports[3] = { CYBSP_USER_LED1_PORT, CYBSP_USER_LED2_PORT, CYBSP_USER_LED3_PORT };
+    uint32_t       pins[3]  = { CYBSP_USER_LED1_PIN, CYBSP_USER_LED2_PIN, CYBSP_USER_LED3_PIN };
+    for (int i = 0; i < 3; i++)
+    {
+        Cy_GPIO_Write(ports[i], pins[i], CYBSP_LED_STATE_ON);
+        vTaskDelay(pdMS_TO_TICKS(300));
+        Cy_GPIO_Write(ports[i], pins[i], CYBSP_LED_STATE_OFF);
+    }
+    printf("{\"ev\":\"selftest\",\"leds\":\"rgb\"}\r\n");
+}
+
 static void write_leds(uint32_t t)
 {
     room_leds_t l = room_leds(&s_room, t);
@@ -334,6 +357,13 @@ void door_app_start(void)
     door_mic_init();
 #endif
 
+    led_sweep();
+    /* seed for the check-in codes: boot timing plus (when present) dial noise.
+     * Good enough for a door code, not a cryptographic secret. */
+    s_seed = now_ms() * 2246822519u;
+#if DOOR_USE_POT
+    if (s_pot_ok) { s_seed ^= (uint32_t)Cy_AutAnalog_SAR_ReadResult(0U, CY_AUTANALOG_SAR_INPUT_GPIO, 0U) * 3266489917u; }
+#endif
     print_help();
     restart();
 #if !DOOR_NO_UI

@@ -452,8 +452,63 @@ static void test_reference_rules(void)
     CHECK(!room_vision_reference_ok(&r));          /* someone in view */
 }
 
+/* ---- check-in code on the door ---- */
+static void test_checkin_code(void)
+{
+    puts("check-in code: shown while booked, rotates, right code checks in, wrong one is rejected");
+    room_t r = fresh();
+    room_seed(&r, 0xC0FFEEu);
+    CHECK(room_checkin_code(&r) < 0);                 /* FREE: no code */
+    run(&r, 7000, 15);
+    CHECK_STATE(&r, RS_BOOKED);
+    int c1 = room_checkin_code(&r);
+    CHECK(c1 >= 0 && c1 <= 9999);
+    room_view_t v; room_view(&r, &v);
+    CHECK(v.show_code && strlen(v.code) == 4);
+    run(&r, 30000, 15);
+    int c2 = room_checkin_code(&r);
+    CHECK(c2 != c1);                                  /* rotated (new 30 s slot) */
+    drain(&r);
+    room_submit_code(&r, now, (c2 + 1) % 10000);      /* wrong */
+    CHECK(r.state == RS_BOOKED || r.state == RS_SUSPECT);
+    CHECK(has_event(&r, "checkin_rejected"));
+    room_submit_code(&r, now, c1);                    /* previous code still valid */
+    CHECK_STATE(&r, RS_IN_USE);
+    room_view(&r, &v);
+    CHECK(!v.show_code);                              /* nothing to show once in use */
+}
+
+static void test_old_code_expires(void)
+{
+    puts("a code read more than a minute ago no longer works");
+    room_t r = fresh();
+    room_seed(&r, 42u);
+    run(&r, 7000, 15);
+    int old = room_checkin_code(&r);
+    run(&r, 61000, 15);
+    if (room_checkin_code(&r) != old && r.state != RS_IN_USE)
+    {
+        room_submit_code(&r, now, old);
+        CHECK(r.state != RS_IN_USE);
+    }
+}
+
+static void test_code_after_release_is_late(void)
+{
+    puts("a code typed after the release does not bring the booking back");
+    room_t r = fresh();
+    room_seed(&r, 7u);
+    until_state(&r, RS_RELEASED, 300000);
+    room_submit_code(&r, now, 1234);
+    CHECK_STATE(&r, RS_RELEASED);
+    CHECK(!r.booking_live);
+}
+
 int main(void)
 {
+    test_checkin_code();
+    test_old_code_expires();
+    test_code_after_release_is_late();
     test_camera_sees_quiet_reader();
     test_camera_empty_still_releases();
     test_item_left_after_walkin();

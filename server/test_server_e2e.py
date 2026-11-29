@@ -54,6 +54,12 @@ def main():
         s = wait_state("GRACE", 25); print("ok GRACE")
         assert any("Still coming?" in n["text"] for n in s["phone"]), "booker not notified"
         print("ok booker notified")
+        urllib.request.urlopen(urllib.request.Request(BASE + "/api/code/0000", method="POST"), timeout=3).read()
+        time.sleep(1.5)
+        s = get()
+        assert s["rooms"]["Z.1.09"]["state"] == "GRACE", s["rooms"]["Z.1.09"]
+        assert any("wrong or expired" in n["text"] for n in s["phone"]), "wrong code not rejected"
+        print("ok wrong door code rejected by the board")
         send("hold")
         s = wait_state("HELD", 5); print("ok HELD via the phone")
         send("talk"); s = wait_state("IN_USE", 6); send("quiet"); print("ok voices -> release cancelled")

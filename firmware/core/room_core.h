@@ -88,6 +88,7 @@ typedef struct
     uint32_t    banner_ms;
 
     /* forgotten items (camera scene change while the detector sees nobody) */
+    uint32_t    code_period_ms;  /* check-in code changes this often (real ms) */
     uint16_t    item_change_pm;  /* share of the view that changed, permille */
     uint32_t    item_confirm_ms; /* real ms the change must persist         */
     uint32_t    item_window_s;   /* room s after a session ends to attribute */
@@ -162,6 +163,9 @@ typedef struct
     char         session_who[40];
     uint16_t     items_reported;
 
+    /* check-in code shown on the door: proves the person is at the room */
+    uint32_t     code_seed;
+
     /* outbound event queue for UART / Wi-Fi (JSON lines) */
     char         out[ROOM_OUT_Q][ROOM_OUT_LEN];
     uint8_t      out_head, out_count;
@@ -185,6 +189,13 @@ void         room_vision(room_t *r, uint32_t now_ms, uint8_t persons, uint16_t c
 bool         room_vision_reference_ok(const room_t *r);
 /* Analog dial 0..1000 (potentiometer). Selects the duration in PICK. */
 void         room_dial(room_t *r, uint32_t now_ms, uint16_t permille);
+/* Seed for the check-in codes (board: hardware entropy / timer noise). */
+void         room_seed(room_t *r, uint32_t seed);
+/* The 4-digit code on the door right now, or -1 when none is shown. */
+int          room_checkin_code(const room_t *r);
+/* A code typed into the booking app. The current or the previous code
+ * checks the booker in. Anything else is rejected and logged. */
+void         room_submit_code(room_t *r, uint32_t now_ms, int code);
 
 uint32_t     room_now_s(const room_t *r);
 /* Returns the next outbound JSON line, or NULL. The line stays valid until
@@ -205,6 +216,8 @@ typedef struct
     char  subtitle[64];           /* "Tutoring group · 14:00-16:00"*/
     char  detail[96];             /* one plain-language sentence  */
     char  notice[80];             /* forgotten item, "" = none    */
+    bool  show_code;
+    char  code[8];                /* "4827" check-in code on the door */
     bool  show_countdown;
     char  countdown[8];           /* "2:31"                       */
     uint8_t countdown_pct;        /* remaining, 100 -> 0          */

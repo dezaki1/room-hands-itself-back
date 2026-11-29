@@ -57,6 +57,7 @@ int main(void)
     room_cfg_default(&cfg);
     uint32_t t0 = ms_now();
     room_init(&room, &cfg, 0);
+    room_seed(&room, (uint32_t)ms_now());
     printf("board emulator: room_core on the host (NOT the PSOC board)\n");
     flush_events();
     uint32_t last_hb = 0;
@@ -64,10 +65,27 @@ int main(void)
     {
         uint32_t t = ms_now() - t0;
         int k;
+        static char line[32];
+        static int  line_len = -1;               /* -1 = not in a '/' command */
         while ((k = read_key()) >= 0)
         {
+            if (line_len >= 0)                     /* "/code 1234" + Enter */
+            {
+                if (k == '\n' || k == '\r')
+                {
+                    int code;
+                    line[line_len] = '\0';
+                    if (sscanf(line, "/code %d", &code) == 1) { room_submit_code(&room, t, code); }
+                    line_len = -1;
+                }
+                else if (line_len < (int)sizeof line - 1) { line[line_len++] = (char)k; }
+                continue;
+            }
             switch (k)
             {
+                case '/': line_len = 0; line[line_len++] = '/'; break;
+                /* emulator-only: the booker types the code currently on the door */
+                case 'c': room_submit_code(&room, t, room_checkin_code(&room)); break;
                 case '1': room_input(&room, t, IN_BTN1); break;
                 case '2': room_input(&room, t, IN_BTN2); break;
                 case 'm': room_input(&room, t, IN_MOTION); break;

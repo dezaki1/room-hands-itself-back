@@ -151,6 +151,8 @@ def on_board_event(ev: dict):
         for it in STATE["lost_found"]:
             if it["room"] == room and it["status"] == "in the room":
                 it["status"] = "to the porters' lodge"
+    elif name == "checkin_rejected":
+        phone(f"{room}: that code is wrong or expired. Type the code shown on the door now.", kind="warn")
     elif name == "release_cancelled":
         b["status"] = "in use (someone is there)"
         phone(f"{room}: someone is in the room, your booking stays.")
@@ -299,11 +301,17 @@ class Handler(BaseHTTPRequestHandler):
     # SIMULATED in the page. Nothing here decides about the room.
     ALLOWED = {"hold": "h", "arrive": "b", "btn1": "1", "btn2": "2", "talk": "v",
                "quiet": "q", "motion": "m", "door": "d", "state": "s", "restart": "r",
-               "person": "p", "object": "o"}
+               "person": "p", "object": "o", "emu_code": "c"}
 
     def do_POST(self):
         name = self.path.rsplit("/", 1)[-1]
-        if self.path.startswith("/api/send/") and name in self.ALLOWED:
+        if self.path.startswith("/api/code/") and name.isdigit() and len(name) <= 4:
+            # the booker typed the code shown on the door; the BOARD checks it
+            send_key(f"/code {int(name)}\r")
+            with lock:
+                phone(f"Checking in with code {int(name):04d}...")
+            self._send(200, '{"ok":true}')
+        elif self.path.startswith("/api/send/") and name in self.ALLOWED:
             send_key(self.ALLOWED[name])
             with lock:
                 if name == "hold":

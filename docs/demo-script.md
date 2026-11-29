@@ -10,9 +10,9 @@ Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys ar
 |---|---|---|---|
 | 0:00 | Type `r` (restart). | Green "Free until 14:00" | "This is the door panel of Z.1.09. It's 13:59." |
 | 0:06 | Nothing. | Red "Booked, Tutoring group 14:00-16:00". LEDs red + blue = reserved | "The tutoring group booked it at 14:00. Nobody comes." |
-| 0:06–0:34 | Nothing (room is quiet: mic level ~15, no motion, no door). | Evidence lines count up: "No voices for 3 min", "No movement for 3 min". The "Looks empty" bar fills | "The panel builds its own evidence from sound level, motion and the door, and shows it in plain words." |
-| 0:34 | Nothing. | **Amber** "Booked, but looks empty". LEDs red + green (amber) | "At 60 % it says so to the corridor. Nothing is taken away yet." |
-| 0:49 | Nothing. Point at Tera Term: `{"ev":"grace",...,"notify":true}` | "Releasing soon", 5:00 countdown, amber LEDs pulse | "At 85 % it notifies the booker and starts a fair, visible countdown. The booker could answer 'still coming' once." |
+| 0:06–0:34 | Nothing (room is quiet, nobody in view). | Red "Booked" | "The panel keeps listening and watching: sound, motion, the door, and in build B the person detector on the NPU." |
+| 0:34 | Nothing. | **Amber** "Booked, nobody here", "No one has been here since 14:00". LEDs red + green (amber) | "It says so to the corridor in plain words. No scores, just the fact. Nothing is taken away yet." |
+| 0:49 | Nothing. Point at Tera Term: `{"ev":"grace",...,"notify":true}` | "Free at 14:12", 5:00 countdown, "The booker has been told", amber LEDs pulse | "Now it's sure. It tells the booker and starts a visible 5-minute grace. The booker can hold once for 10 more minutes. After that the booking is gone." |
 | 1:19 | Nothing. | Green **"Free now"**: "Tutoring group didn't show up, released 14:12" | "No one came. The room hands itself back." |
 | 1:25 | **Lena**: press Live Lab **BTN1** ("Use this room"). | Picker: 30 min / 1 hour / Until 16:00 | "Lena needs it for her study group. One button." |
 | 1:30 | Turn the **potentiometer**, end on "1 hour". Press **BTN1** (Confirm). | "Yours until 15:12", 10 s undo bar | "She picks a duration with the dial and confirms." |
@@ -45,7 +45,7 @@ Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys ar
 ## Other mistakes to show if there is time
 - In the picker, wait 15 s without input → "No choice made - nothing changed".
 - During the countdown, type `h` (booker "still coming") → "Booker is on the way", held once. Type `h` again → "Hold already used once".
-- `m` (SIMULATED motion pulse) during "looks empty" → back to "In use".
+- `m` (SIMULATED motion pulse) during "Booked, nobody here" → back to "In use".
 - `d` (SIMULATED door pulse) alone during the countdown → nothing changes (weak evidence).
 
 ## Fallbacks

@@ -89,7 +89,7 @@ python firmware/sim/build_sim.py       # renders docs/screens/*.png
 - **A door event alone is weak.** It could be someone leaving, so it can't stop a release.
 - **Fairness, one rule for everyone.** The booker is notified and gets a visible 5-minute grace, plus one "still coming" hold (+10 min). Arriving during that time keeps the booking. Arriving later: the booking is cancelled for good. If the room is still free, they book it again at the panel like anyone else. If someone has booked it, that person keeps it, and the panel shows the late booker a free room (Z.1.10).
 - **Mistakes.** Every claim has a 10 s undo. The picker times out to the previous state. "Leave early" releases the room again.
-- **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = looks empty, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing.
+- **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = nobody here, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing, short blue blink = item left behind.
 - **Privacy**: no audio and no images stored or sent. Only a 0–100 sound level, a person count, a scene-change share and the decisions leave the sensing code.
 
 ## License

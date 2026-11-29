@@ -1,0 +1,238 @@
+<title>Z.1.09 Door Panel</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one reading column with wide bands for diagrams; the panel's own state colours carry meaning everywhere */
+:root {
+  --bg: #f5f6f8; --surface: #ffffff; --ink: #161a20; --muted: #5d6673; --line: #dde1e7;
+  --red: #c62828; --amber: #b77f00; --amber-bg: #fff3d6; --green: #1e8e3e; --blue: #1565c0;
+  --red-bg: #fdeaea; --green-bg: #e6f4ea; --blue-bg: #e7f0fb; --code-bg: #eef0f3;
+  --sans: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111418; --surface: #1a1f25; --ink: #eef1f4; --muted: #9aa4b0; --line: #2c333c;
+  --red: #ff6b66; --amber: #f2b632; --amber-bg: #33280c; --green: #4cd07d; --blue: #6aa8f5;
+  --red-bg: #3a1716; --green-bg: #12301d; --blue-bg: #132840; --code-bg: #232931; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111418; --surface: #1a1f25; --ink: #eef1f4; --muted: #9aa4b0; --line: #2c333c;
+  --red: #ff6b66; --amber: #f2b632; --amber-bg: #33280c; --green: #4cd07d; --blue: #6aa8f5;
+  --red-bg: #3a1716; --green-bg: #12301d; --blue-bg: #132840; --code-bg: #232931; color-scheme: dark }
+
+body { background: var(--bg); color: var(--ink); font: 16px/1.55 var(--sans); }
+.wrap { max-width: 1040px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1, h2, h3 { text-wrap: balance; line-height: 1.2; margin: 0; }
+h1 { font-size: clamp(28px, 5vw, 40px); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: 22px; font-weight: 600; margin-top: 48px; margin-bottom: 14px; }
+h3 { font-size: 16px; font-weight: 600; }
+p { margin: 0; max-width: 68ch; }
+.eyebrow { font: 500 12px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--muted); }
+.lede { font-size: 18px; color: var(--muted); margin-top: 12px; }
+.mono { font-family: var(--mono); font-size: .92em; }
+code { font-family: var(--mono); font-size: .88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
+.stack { display: grid; gap: 14px; }
+
+.states { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
+.chip { font: 500 13px/1 var(--mono); padding: 7px 10px; border-radius: 999px; border: 1px solid currentColor; }
+.c-red { color: var(--red); background: var(--red-bg); }
+.c-amber { color: var(--amber); background: var(--amber-bg); }
+.c-green { color: var(--green); background: var(--green-bg); }
+.c-blue { color: var(--blue); background: var(--blue-bg); }
+
+.shots { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+figure { margin: 0; display: grid; gap: 6px; min-width: 0; }
+figure img { width: 100%; border-radius: 8px; border: 1px solid var(--line); display: block; }
+figcaption { font-size: 13px; color: var(--muted); }
+
+.diagram { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 16px; overflow-x: auto; }
+.diagram svg { display: block; min-width: 760px; width: 100%; height: auto; }
+.diagram text { font-family: var(--sans); fill: var(--ink); }
+.diagram .small { font-size: 12px; fill: var(--muted); }
+.diagram .mono { font-family: var(--mono); font-size: 12px; }
+
+.tablewrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); }
+table { border-collapse: collapse; width: 100%; min-width: 680px; font-size: 14.5px; }
+th, td { text-align: left; vertical-align: top; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+th { font: 600 12px/1.3 var(--mono); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+
+.score { font: 600 13px/1 var(--mono); padding: 4px 8px; border-radius: 6px; white-space: nowrap; display: inline-block; }
+.s-strong { color: var(--green); background: var(--green-bg); }
+.s-risk { color: var(--amber); background: var(--amber-bg); }
+.s-weak { color: var(--red); background: var(--red-bg); }
+
+.flow { counter-reset: step; display: grid; gap: 10px; padding: 0; margin: 0; list-style: none; }
+.flow li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: start; }
+.flow li::before { counter-increment: step; content: counter(step); font: 600 13px/30px var(--mono);
+  text-align: center; width: 30px; height: 30px; border-radius: 50%; background: var(--surface); border: 1px solid var(--line); }
+.flow b { font-weight: 600; }
+.note { border-left: 3px solid var(--amber); padding: 10px 14px; background: var(--surface); border-radius: 0 8px 8px 0; color: var(--ink); }
+.plan { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.plan > div { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 14px; display: grid; gap: 6px; align-content: start; }
+.plan .t { font: 500 12px/1 var(--mono); color: var(--muted); }
+a { color: var(--blue); }
+</style>
+
+<div class="wrap">
+  <div class="eyebrow">AAU Campus Compile · Infineon Challenge 01 · PSOC Edge E84</div>
+  <h1 style="margin-top:10px">The room that hands itself back</h1>
+  <p class="lede">The door panel of room Z.1.09 builds its own evidence that a booked room is empty, explains it on screen, runs a fair release, and lets the next student take the room. If someone is quietly inside, it backs off by itself.</p>
+  <div class="states" aria-label="Panel states and corridor LED colours">
+    <span class="chip c-red">Booked · red+blue</span>
+    <span class="chip c-amber">Looks empty · amber</span>
+    <span class="chip c-amber">Releasing 5:00 · amber pulse</span>
+    <span class="chip c-green">Free now · green</span>
+    <span class="chip c-green">Yours until 15:12 · green+blue</span>
+    <span class="chip c-blue">Booker arrived · fair rule</span>
+  </div>
+
+  <h2>The scenario</h2>
+  <p>Lena, 2nd semester, exam week, needs a room for her 3-person study group at 14:00. Every room on floor 1 says “booked”, but several are empty: people book just in case and never come. Demo clock: 1 room minute = 6 real seconds.</p>
+  <ol class="flow" style="margin-top:14px">
+    <li><div><b>14:00 Booked.</b> “Tutoring group 14:00–16:00”. Nobody comes.</div></li>
+    <li><div><b>14:04 Looks empty.</b> The panel shows its evidence (“No voices for 6 min · No movement for 6 min · Door last used 13:59”) and a confidence bar. At 60 % it turns amber.</div></li>
+    <li><div><b>14:07 Grace.</b> At 85 % the booker’s phone asks “Still coming?” A 5-minute countdown is visible to everyone. The booker may hold once (+10 min).</div></li>
+    <li><div><b>14:12 Free now.</b> Lena presses BTN1, turns the dial to “1 hour”, confirms, and has 10 s to undo. The booking server is told.</div></li>
+    <li><div><b>Edge cases.</b> Voices during the grace cancel the release. The tutor turning up late gets a fair rule (Lena keeps it until 15:12, then the booking resumes), or moves to a free room. No input always falls back to a safe state.</div></li>
+  </ol>
+
+  <h2>What the panel shows</h2>
+  <div class="shots">
+    <figure><img src="screens/02_suspect.png" alt="Amber panel: Booked, but looks empty, with evidence lines and 63 percent empty confidence"><figcaption>Looks empty: evidence in plain words, confidence 63 %</figcaption></figure>
+    <figure><img src="screens/03_grace.png" alt="Amber panel: Releasing soon, countdown 4:00"><figcaption>Grace: booker notified, visible countdown</figcaption></figure>
+    <figure><img src="screens/04_someone_here.png" alt="Red panel: Someone's here - keeping the booking"><figcaption>Quiet person speaks: release cancelled</figcaption></figure>
+    <figure><img src="screens/05_released.png" alt="Green panel: Free now, Tutoring group didn't show up"><figcaption>Released: says why, one button to use it</figcaption></figure>
+    <figure><img src="screens/06_pick.png" alt="Duration picker with 30 min, 1 hour, Until 16:00"><figcaption>Duration: dial or Next, timeout cancels</figcaption></figure>
+    <figure><img src="screens/08_undo.png" alt="Yours until 16:00 with 8 second undo bar"><figcaption>10 s undo for a wrong press</figcaption></figure>
+    <figure><img src="screens/11_conflict.png" alt="Blue panel: Tutoring group has arrived, fair rule"><figcaption>Booker arrives late: fair rule, auto-default</figcaption></figure>
+    <figure><img src="screens/10_claimed.png" alt="Green panel: In use until 15:12"><figcaption>Claimed by a walk-in</figcaption></figure>
+  </div>
+  <p style="margin-top:8px; font-size:13px; color:var(--muted)">Screenshots: the real firmware UI code (LVGL 9.5), rendered by our laptop simulator. On the board the same code draws on the 4.3" display.</p>
+
+  <h2>Architecture</h2>
+  <p>Every decision runs on the board’s Cortex-M55. The lab PC only mirrors state and forwards the booker’s own answers.</p>
+  <div class="diagram" style="margin-top:14px" role="img" aria-label="Architecture: inputs feed the room core on the CM55, which drives the LVGL panel, LEDs and JSON events to the booking server on the lab PC">
+    <svg viewBox="0 0 960 400" xmlns="http://www.w3.org/2000/svg">
+      <defs><marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="var(--muted)"/></marker></defs>
+      <!-- board frame -->
+      <rect x="170" y="14" width="520" height="372" rx="12" fill="var(--surface)" stroke="var(--ink)" stroke-width="1.5"/>
+      <text x="190" y="40" font-weight="600" font-size="14">PSOC Edge E84 board · Cortex-M55 · FreeRTOS</text>
+      <!-- inputs -->
+      <g font-size="13">
+        <rect x="10" y="60" width="140" height="34" rx="6" fill="var(--green-bg)" stroke="var(--green)"/><text x="20" y="82">BTN1 / BTN2</text>
+        <rect x="10" y="104" width="140" height="34" rx="6" fill="var(--green-bg)" stroke="var(--green)"/><text x="20" y="126">Potentiometer</text>
+        <rect x="10" y="148" width="140" height="34" rx="6" fill="var(--green-bg)" stroke="var(--green)"/><text x="20" y="170">PDM microphone</text>
+        <rect x="10" y="192" width="140" height="34" rx="6" fill="var(--amber-bg)" stroke="var(--amber)"/><text x="20" y="214">Motion pulse*</text>
+        <rect x="10" y="236" width="140" height="34" rx="6" fill="var(--amber-bg)" stroke="var(--amber)"/><text x="20" y="258">Door pulse*</text>
+        <rect x="10" y="280" width="140" height="34" rx="6" fill="var(--green-bg)" stroke="var(--green)"/><text x="20" y="302">Touch (same keys)</text>
+      </g>
+      <text x="10" y="340" class="small">green = real hardware</text>
+      <text x="10" y="356" class="small">* = simulated raw signal (UART)</text>
+      <!-- glue -->
+      <rect x="190" y="60" width="150" height="254" rx="8" fill="var(--bg)" stroke="var(--line)"/>
+      <text x="204" y="84" font-weight="600" font-size="13">door_app.c</text>
+      <text x="204" y="104" class="small">debounce, ADC,</text>
+      <text x="204" y="120" class="small">UART console,</text>
+      <text x="204" y="136" class="small">LED driver</text>
+      <text x="204" y="166" font-weight="600" font-size="13">door_mic.c</text>
+      <text x="204" y="186" class="small">ISR: energy +</text>
+      <text x="204" y="202" class="small">zero crossings,</text>
+      <text x="204" y="218" class="small">no audio kept</text>
+      <!-- core -->
+      <rect x="370" y="60" width="300" height="160" rx="8" fill="var(--red-bg)" stroke="var(--red)" stroke-width="1.5"/>
+      <text x="386" y="84" font-weight="600" font-size="14">room_core.c  (the brain)</text>
+      <text x="386" y="108" font-size="13">presence fusion: voice 45 · motion 40 · door 15</text>
+      <text x="386" y="128" font-size="13">voice activity: adaptive floor, 1.5 s sustain</text>
+      <text x="386" y="148" font-size="13">11-state machine, room clock + UX timers</text>
+      <text x="386" y="168" font-size="13">release · hold once · claim · undo · conflict</text>
+      <text x="386" y="196" class="small">C99, no malloc, no float · 76 unit checks</text>
+      <!-- outputs -->
+      <rect x="370" y="240" width="140" height="74" rx="8" fill="var(--blue-bg)" stroke="var(--blue)"/>
+      <text x="384" y="264" font-weight="600" font-size="13">door_ui.c</text>
+      <text x="384" y="284" class="small">LVGL 9.5, 800×480</text>
+      <text x="384" y="300" class="small">→ Camera 2</text>
+      <rect x="530" y="240" width="140" height="74" rx="8" fill="var(--blue-bg)" stroke="var(--blue)"/>
+      <text x="544" y="264" font-weight="600" font-size="13">RGB LEDs</text>
+      <text x="544" y="284" class="small">corridor light</text>
+      <text x="544" y="300" class="small">→ Camera 1</text>
+      <text x="370" y="350" class="mono">UART: {"ev":"grace","until":"14:12",…}</text>
+      <!-- arrows inputs -> glue -->
+      <g stroke="var(--muted)" stroke-width="1.3" fill="none" marker-end="url(#ar)">
+        <path d="M150 77 H188"/><path d="M150 121 H188"/><path d="M150 165 H188"/>
+        <path d="M150 209 H188"/><path d="M150 253 H188"/><path d="M150 297 H188"/>
+        <path d="M340 140 H368"/>
+        <path d="M440 220 V238"/><path d="M600 220 V238"/>
+        <path d="M670 140 H760"/>
+        <path d="M760 170 H672"/>
+      </g>
+      <!-- server -->
+      <rect x="760" y="90" width="190" height="200" rx="10" fill="var(--surface)" stroke="var(--ink)" stroke-dasharray="5 4"/>
+      <text x="774" y="114" font-weight="600" font-size="13">Lab PC (off-board)</text>
+      <text x="774" y="138" font-size="13">booking_server.py</text>
+      <text x="774" y="160" class="small">mirrors events</text>
+      <text x="774" y="176" class="small">floor view, booker phone</text>
+      <text x="774" y="192" class="small">forwards “still coming”,</text>
+      <text x="774" y="208" class="small">“I’m here” (human answers)</text>
+      <text x="774" y="236" font-size="13" font-weight="600">never decides</text>
+      <text x="774" y="262" class="small">USB-UART today,</text>
+      <text x="774" y="278" class="small">same JSON over TCP (Wi-Fi next)</text>
+      <text x="690" y="132" class="small">events</text>
+      <text x="690" y="188" class="small">h / b</text>
+    </svg>
+  </div>
+
+  <h2>How we solve each problem</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Problem</th><th>What the panel does</th><th>Where</th></tr></thead>
+    <tbody>
+      <tr><td>Ghost bookings</td><td>Fuses “time since last signal” on voice, motion and door into an empty-confidence score. Amber at 60 %, release process at 85 %.</td><td class="mono">update_empty()</td></tr>
+      <tr><td>“Why is it free?”</td><td>Shows the evidence in plain words, the confidence bar, and after a release: “Tutoring group didn’t show up · released 14:12”.</td><td class="mono">room_view()</td></tr>
+      <tr><td>Unfair to the booker</td><td>Booker notified before anything happens, visible 5-min countdown, one “still coming” hold (+10 min), second hold refused.</td><td class="mono">RS_GRACE, RS_HELD</td></tr>
+      <tr><td>Someone quiet inside</td><td>2 s of steady voices or one motion pulse cancels the release: “Someone’s here – keeping the booking.”</td><td class="mono">presence_seen()</td></tr>
+      <tr><td>False alarms</td><td>A slam, typing or a door event alone don’t count. A constant fan is learned as background after a minute. The first 2 s only learn the room’s noise floor.</td><td class="mono">room_sound()</td></tr>
+      <tr><td>Walk-up without instructions</td><td>One big button labelled with what it does, its physical twin (BTN1/BTN2), a dial for duration, and a sentence that says what happens next.</td><td class="mono">door_ui.c</td></tr>
+      <tr><td>Wrong press</td><td>10 s undo after a claim, “leave early” returns the room, picker cancels itself after 15 s of no input.</td><td class="mono">RS_UNDO, RS_PICK</td></tr>
+      <tr><td>Booker arrives late</td><td>Conflict screen with a stated rule: walk-in keeps it until the chosen end, then the booking resumes. Or the booker moves to free Z.1.10. No answer in 20 s → the rule applies by itself.</td><td class="mono">RS_CONFLICT</td></tr>
+      <tr><td>Booker arrives before a claim</td><td>Booking restored at once (“Welcome back”).</td><td class="mono">restore_booking()</td></tr>
+      <tr><td>Privacy</td><td>No camera. The mic ISR keeps only energy and zero crossings, never samples. Only a 0–100 level and decisions leave the logic.</td><td class="mono">door_mic.c</td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Our answer to each judging criterion</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Criterion</th><th>Our answer</th><th>Proof in the demo</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>01 Problem</td><td>Named users (Lena the walk-up student, Tom the booker who runs late), a named moment (exam week, 14:00, 3 people), and why it matters: rooms booked “just in case” block real study time.</td><td>Opening slide + panel “Booked” while nobody is there</td><td><span class="score s-strong">strong</span></td></tr>
+      <tr><td>02 Idea</td><td>The room proves its own emptiness, explains the evidence, runs a fair release, and resolves the late-booker conflict with a stated rule. More than a free/busy light.</td><td>Evidence lines + confidence bar, booker phone, conflict screen</td><td><span class="score s-strong">strong</span></td></tr>
+      <tr><td>03 Ease of use</td><td>One primary button, a dial, plain sentences, undo, timeouts to a safe state, fair-rule default when nobody answers.</td><td>Undo step, picker timeout, auto-resolve</td><td><span class="score s-strong">strong</span></td></tr>
+      <tr><td>04 Working scenario</td><td>Full flow 1–5 on the board, with the booking server on the lab PC.</td><td>Board recording (Camera 2 + LEDs + server page)</td><td><span class="score s-risk">depends on the slot</span></td></tr>
+      <tr><td>05 Capabilities</td><td>Display + GPU (LVGL), PDM mic, BTN1/BTN2, potentiometer (ADC), RGB LEDs, UART link. Each has one job.</td><td>Capabilities table slide</td><td><span class="score s-strong">6 used</span></td></tr>
+      <tr><td>06 On-board logic</td><td>Sensing, fusion, voice activity, state machine, timers and all rules run on the CM55. The server never decides.</td><td>Board log: every event comes from the board</td><td><span class="score s-risk">no trained model</span></td></tr>
+    </tbody>
+  </table></div>
+  <p class="note" style="margin-top:14px">Honest gaps to say out loud: motion and door are simulated raw pulses (this kit has no PIR or radar), the booker’s phone is a mock, Wi-Fi isn’t done (the link is USB-UART, the TCP path is ready), and there is no trained AI model on the NPU yet.</p>
+
+  <h2>Real vs simulated</h2>
+  <div class="tablewrap"><table>
+    <thead><tr><th>Part</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>Logic, display, LEDs, buttons, dial</td><td><span class="chip c-green">real, on the board</span></td></tr>
+      <tr><td>Microphone voice activity</td><td><span class="chip c-green">real</span> &nbsp;sound comes from our browser mic through the lab speaker. Fallback: simulated level, logged as “sim”</td></tr>
+      <tr><td>Motion, door contact</td><td><span class="chip c-amber">simulated raw pulses</span></td></tr>
+      <tr><td>Booking server, booker’s phone, other rooms</td><td><span class="chip c-blue">off-board mock</span></td></tr>
+      <tr><td>Wi-Fi, NPU person detection, sound</td><td><span class="chip c-red">not in this demo</span></td></tr>
+    </tbody>
+  </table></div>
+
+  <h2>Next 90 minutes, before the slot</h2>
+  <div class="plan">
+    <div><span class="t">Claude · 30 min</span><h3>De-risk the first build</h3><p>Check every PDL/BSP call in our board code against Infineon’s real headers on GitHub, so the first lab build compiles.</p></div>
+    <div><span class="t">You · 20 min</span><h3>Rehearse the demo</h3><p>Run the server with the laptop emulator and walk through the demo script once, timing each step.</p></div>
+    <div><span class="t">Claude · 30 min</span><h3>Draft the slides</h3><p>8 slides from the pitch outline, with these screenshots and the architecture diagram.</p></div>
+    <div><span class="t">You · 10 min</span><h3>Slot setup</h3><p>Upload zip downloaded, OBS or Win+Alt+R tested, browser mic allowed for the Live Lab page.</p></div>
+  </div>
+
+  <p style="margin-top:40px; font-size:13px; color:var(--muted)">Repo: <a href="https://github.com/dezaki1/room-hands-itself-back">github.com/dezaki1/room-hands-itself-back</a> · MIT</p>
+</div>

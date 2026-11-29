@@ -292,7 +292,7 @@ void door_ui_render(const room_view_t *v)
     {
         set_text(lbl_cd, 9, v->countdown);
         const char *cap = (v->state == RS_UNDO)     ? "s to undo" :
-                          (v->state == RS_CONFLICT) ? "s, then the fair rule applies" :
+                          (v->state == RS_LATE_BOOKER) ? "s, then back to the booking" :
                                                       "until the room is released";
         set_text(lbl_cd_cap, 10, cap);
         lv_bar_set_value(bar_cd, v->countdown_pct, LV_ANIM_OFF);

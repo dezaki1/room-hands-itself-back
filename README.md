@@ -3,7 +3,7 @@
 **AAU Campus Compile, Infineon Challenge 01: Smart Campus Room Assistant** on the Infineon PSOC™ Edge E84 Evaluation Kit (KIT_PSE84_EVAL), run remotely in the Infineon Live Lab.
 
 Lena, a 2nd-semester student in exam week, needs a room for her study group at 14:00. Every room on the floor says "booked", but several are empty: people book "just in case" and never show up (ghost bookings).
-The door panel of room Z.1.09 doesn't just show a status. It **builds its own evidence** that the room is empty, **explains** that evidence on screen, runs a **fair, visible release** (notify the booker, countdown, one "still coming" hold), and lets the next person take the room with one button, a dial and a 10-second undo. If someone is quietly inside, it **backs off by itself**. If the booker turns up after the room was handed on, it **resolves the conflict** with a stated rule instead of a fight at the door.
+The door panel of room Z.1.09 doesn't just show a status. It **builds its own evidence** that the room is empty, **explains** that evidence on screen, runs a **fair, visible release** (notify the booker, countdown, one "still coming" hold), and lets the next person take the room with one button, a dial and a 10-second undo. If someone is quietly inside, it **backs off by itself**. If the booker turns up after the release, their booking is already cancelled: the panel tells them so and points to a free room, and the person who took the room keeps it.
 
 ![door panel states](docs/screens/03_grace.png)
 
@@ -13,13 +13,13 @@ The door panel of room Z.1.09 doesn't just show a status. It **builds its own ev
             ┌──────────────────── PSOC Edge E84 board (CM55 core) ─────────────────────┐
  BTN1/BTN2 ─┤ door_app.c  (glue)                                                       │
  pot (ADC) ─┤   raw inputs ──► room_core.c  presence fusion · state machine · timers   │
- PDM mic*  ─┤                      release · claim · undo · conflict rules            │
+ PDM mic*  ─┤                      release · claim · undo · late-booker rule          │
  UART RX   ─┤                       │ view model        │ JSON events                  │
             │                       ▼                   ▼                              │
             │               door_ui.c (LVGL)       UART TX / Wi-Fi (M3)                │
             │             4.3" panel + LEDs                                            │
             └───────────────────────────────────────────┬──────────────────────────────┘
-                                                        │ events: grace, released, claimed, conflict…
+                                                        │ events: grace, released, claimed, late_booker…
                                         ┌───────────────▼─────────────────┐
                                         │ mock booking server (lab PC,M3) │  mirrors bookings,
                                         │ "notify booker", floor view     │  never decides
@@ -33,7 +33,7 @@ Every decision runs on the board. The server only mirrors state and forwards the
 
 | Signal / function | Status | Notes |
 |---|---|---|
-| State machine, presence fusion, timers, release, claim, undo, conflict rules | **Real, on the board (CM55)** | `firmware/core/room_core.c`, unit-tested on the laptop |
+| State machine, presence fusion, timers, release, claim, undo, late-booker rule | **Real, on the board (CM55)** | `firmware/core/room_core.c`, unit-tested on the laptop |
 | Door panel UI (LVGL on the 4.3" display) | **Real** | Visible on Live Lab Camera 2 |
 | USER BTN1 / BTN2 | **Real** | Pressed through the Live Lab controls. Touch on the panel does the same, but nobody can touch the screen remotely |
 | Potentiometer = duration dial | **Real** (SAR ADC) | Fallback: BTN2 "Next option" |
@@ -83,7 +83,7 @@ python firmware/sim/build_sim.py       # renders docs/screens/*.png
 - **Evidence, not a guess.** Empty confidence = weighted "time since last signal" per channel (voice 45 %, motion 40 %, door 15 %, each saturating at 8 / 10 / 15 min). It's simple enough to explain on the panel in one line per channel. "Looks empty" at 60 %, release countdown at 85 %.
 - **Voice = sustained activity.** The sound level must stay above an adaptive noise floor for 1.5 s (with short pauses allowed). A single bang doesn't count, and a constant sound for over a minute (fan, projector) is learned as background.
 - **A door event alone is weak.** It could be someone leaving, so it can't stop a release.
-- **Fairness.** The booker is notified and may say "still coming" once (+10 min). If the booker arrives after a walk-in has claimed the room, the walk-in keeps it until the chosen end, then the booking resumes. The booker can also take a free room instead. With no answer within 20 s, the panel applies the default rule.
+- **Fairness, one rule for everyone.** The booker is notified and gets a visible 5-minute grace, plus one "still coming" hold (+10 min). Arriving during that time keeps the booking. Arriving later: the booking is cancelled for good. If the room is still free, they book it again at the panel like anyone else. If someone has booked it, that person keeps it, and the panel shows the late booker a free room (Z.1.10).
 - **Mistakes.** Every claim has a 10 s undo. The picker times out to the previous state. "Leave early" releases the room again.
 - **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = looks empty, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing.
 - **Privacy**: no camera, no audio stored or sent. Only a 0–100 sound level and decisions leave the board's logic.

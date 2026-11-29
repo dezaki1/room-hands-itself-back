@@ -38,7 +38,7 @@ typedef enum
     RS_PICK,        /* walk-up user is choosing a duration                   */
     RS_UNDO,        /* claim made, 10 s undo window                          */
     RS_CLAIMED,     /* walk-up user has the room                             */
-    RS_CONFLICT,    /* original booker arrived while the room was claimed    */
+    RS_LATE_BOOKER, /* booker turned up after the release: info, then back  */
     RS_COUNT
 } room_state_t;
 
@@ -80,7 +80,7 @@ typedef struct
 
     uint32_t    undo_ms;         /* real ms                                */
     uint32_t    pick_timeout_ms;
-    uint32_t    conflict_timeout_ms;
+    uint32_t    late_info_ms;
     uint32_t    banner_ms;
 } room_cfg_t;
 

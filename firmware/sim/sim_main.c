@@ -124,7 +124,7 @@ int main(int argc, char **argv)
     room_input(&room, sim_ms, IN_BTN2); run(300, 15);  shot("09_undone");
     room_input(&room, sim_ms, IN_BTN1); room_input(&room, sim_ms, IN_BTN1);
     run(10500, 15);                     shot("10_claimed");
-    room_input(&room, sim_ms, IN_BOOKER); run(2000, 15); shot("11_conflict");
-    room_input(&room, sim_ms, IN_BTN1); run(500, 15);   shot("12_resolved");
+    room_input(&room, sim_ms, IN_BOOKER); run(2000, 15); shot("11_late_booker");
+    room_input(&room, sim_ms, IN_BTN1); run(500, 15);   shot("12_back_to_walkin");
     return 0;
 }

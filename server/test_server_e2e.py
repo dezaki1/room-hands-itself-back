@@ -65,12 +65,12 @@ def main():
         wait_state("RELEASED", 40); print("ok RELEASED")
         send("btn1"); wait_state("PICK", 3); send("btn1"); wait_state("UNDO", 3)
         wait_state("CLAIMED", 15); print("ok CLAIMED")
-        send("arrive"); s = wait_state("CONFLICT", 3)
-        assert any("Fair rule" in n["text"] for n in s["phone"]); print("ok CONFLICT on the phone")
+        send("arrive"); s = wait_state("LATE_BOOKER", 3)
+        assert any("someone else booked it" in n["text"] for n in s["phone"]); print("ok late booker told on the phone")
         send("btn1"); s = wait_state("CLAIMED", 3)
-        assert s["stats"] == {"released": 1, "minutes_recovered": 0, "claims": 1, "conflicts": 1}, s["stats"]
-        assert s["booking"]["status"] == "resumes after the walk-in", s["booking"]
-        print("ok resolved:", s["booking"]["status"])
+        assert s["stats"] == {"released": 1, "claims": 1, "late": 1}, s["stats"]
+        assert s["booking"]["status"].startswith("cancelled"), s["booking"]
+        print("ok booking stays cancelled:", s["booking"]["status"])
         print("E2E PASS")
     finally:
         srv.terminate()

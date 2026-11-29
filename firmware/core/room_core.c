@@ -34,7 +34,7 @@ const char *room_state_name(room_state_t s)
 {
     static const char *const names[RS_COUNT] = {
         "FREE", "BOOKED", "IN_USE", "SUSPECT", "GRACE", "HELD",
-        "RELEASED", "PICK", "UNDO", "CLAIMED", "CONFLICT"
+        "RELEASED", "PICK", "UNDO", "CLAIMED", "LATE_BOOKER"
     };
     return (s < RS_COUNT) ? names[s] : "?";
 }
@@ -174,7 +174,7 @@ void room_cfg_default(room_cfg_t *c)
     c->voice_min_ms     = 1500u;
     c->undo_ms          = 10000u;
     c->pick_timeout_ms  = 15000u;
-    c->conflict_timeout_ms = 20000u;
+    c->late_info_ms = 15000u;
     c->banner_ms        = 5000u;
 }
 
@@ -210,39 +210,14 @@ static void do_release(room_t *r, uint32_t t, const char *ev)
     emit(r, ev, NULL);
 }
 
+/* The walk-in's booking ends. The released booking is gone for good, so the
+ * room is simply free again. */
 static void end_claim(room_t *r, uint32_t t, bool early)
 {
-    if (r->booker_here && t < r->cfg.booking_end_s)
-    {
-        r->booking_live = true;
-        r->confirmed_s  = t;
-        set_state(r, RS_IN_USE);
-        banner(r, early ? "Thanks! The booked group can start now."
-                        : "Time's up - the booked group's slot resumes.");
-        emit(r, "booking_resumed", NULL);
-    }
-    else if (early && t < r->cfg.booking_end_s)
-    {
-        set_state(r, RS_RELEASED);
-        banner(r, "Thanks for releasing it early!");
-        emit(r, "claim_end", "\"early\":true");
-    }
-    else
-    {
-        set_state(r, RS_FREE);
-        banner(r, early ? "Thanks for releasing it early!" : "Your time is up. Room is free.");
-        emit(r, "claim_end", early ? "\"early\":true" : "\"early\":false");
-    }
-}
-
-static void restore_booking(room_t *r, uint32_t t, const char *msg)
-{
-    r->booking_live = true;
-    r->booker_here  = true;
-    r->confirmed_s  = t;
-    set_state(r, RS_IN_USE);
-    banner(r, msg);
-    emit(r, "booking_restored", NULL);
+    (void)t;
+    set_state(r, RS_FREE);
+    banner(r, early ? "Thanks for releasing it early." : "Your time is up. The room is free.");
+    emit(r, "claim_end", early ? "\"early\":true" : "\"early\":false");
 }
 
 void room_tick(room_t *r, uint32_t now_ms)
@@ -335,17 +310,15 @@ void room_tick(room_t *r, uint32_t now_ms)
             if (t >= r->claim_end_s) { end_claim(r, t, false); }
             break;
 
-        case RS_CONFLICT:
+        case RS_LATE_BOOKER:
             if (t >= r->claim_end_s)
             {
                 end_claim(r, t, false);
             }
             else if (r->now_ms >= r->ux_deadline_ms)
             {
-                /* nobody answered: apply the fair default */
+                /* info screen for the late booker times out: back to the walk-in */
                 set_state(r, RS_CLAIMED);
-                banner(r, "Fair rule applied: booked group resumes after.");
-                emit(r, "conflict_resolved", "\"rule\":\"default\"");
             }
             break;
 
@@ -472,19 +445,33 @@ void room_input(room_t *r, uint32_t now_ms, room_input_t in)
                 banner(r, "Welcome, the room is yours.");
                 emit(r, "checkin", "\"by\":\"booker\"");
                 break;
+            /* Too late: the booking was released after the grace (and the one
+             * hold). It is cancelled for good. The booker is now a walk-up
+             * user like anyone else and has to book again. */
             case RS_RELEASED:
-                restore_booking(r, t, "Welcome back - your booking is restored.");
+            case RS_FREE:
+                r->booker_here = false;
+                if (r->released_at_s != 0u)
+                {
+                    fmt_hm(hm, sizeof hm, r->released_at_s);
+                    snprintf(r->banner, sizeof r->banner,
+                             "Booking cancelled at %s (no-show). Book again below.", hm);
+                    r->banner_until_ms = r->now_ms + r->cfg.banner_ms * 2u;
+                    emit(r, "late_booker", "\"room_free\":true");
+                }
                 break;
             case RS_PICK: case RS_UNDO:
-                restore_booking(r, t, "Sorry - the booker just arrived. Booking restored.");
+                r->booker_here = false;
+                emit(r, "late_booker", "\"room_free\":false");
                 break;
             case RS_CLAIMED:
-                r->ux_deadline_ms = r->now_ms + r->cfg.conflict_timeout_ms;
-                set_state(r, RS_CONFLICT);
-                emit(r, "conflict", NULL);
+                r->booker_here    = false;
+                r->ux_deadline_ms = r->now_ms + r->cfg.late_info_ms;
+                set_state(r, RS_LATE_BOOKER);
+                emit(r, "late_booker", "\"room_free\":false");
                 break;
             default:
-                r->booker_here = false;   /* booking already over */
+                r->booker_here = false;
                 break;
         }
         return;
@@ -520,12 +507,8 @@ void room_input(room_t *r, uint32_t now_ms, room_input_t in)
                 r->ux_deadline_ms = r->now_ms;     /* commit on next tick */
                 room_tick(r, r->now_ms);
                 break;
-            case RS_CONFLICT:
-                fmt_hm(hm, sizeof hm, r->claim_end_s);
-                snprintf(r->banner, sizeof r->banner, "Agreed: booked group resumes at %s.", hm);
-                r->banner_until_ms = r->now_ms + r->cfg.banner_ms;
-                set_state(r, RS_CLAIMED);
-                emit(r, "conflict_resolved", "\"rule\":\"resume_after\"");
+            case RS_LATE_BOOKER:
+                set_state(r, RS_CLAIMED);          /* "OK" on the late-booker info */
                 break;
             default:
                 break;
@@ -553,12 +536,6 @@ void room_input(room_t *r, uint32_t now_ms, room_input_t in)
                     do_release(r, t, "released_early");
                     banner(r, "Thanks for releasing early!");
                 }
-                break;
-            case RS_CONFLICT:
-                r->booker_here = false;
-                set_state(r, RS_CLAIMED);
-                banner(r, "Booker moved to Z.1.10 (free until 17:00).");
-                emit(r, "conflict_resolved", "\"rule\":\"booker_moved\",\"to\":\"Z.1.10\"");
                 break;
             default:
                 break;
@@ -758,34 +735,27 @@ void room_view(const room_t *r, room_view_t *v)
         v->theme = THEME_GREEN;
         fmt_hm(hm, sizeof hm, r->claim_end_s);
         snprintf(v->title, sizeof v->title, "In use until %s", hm);
-        snprintf(v->subtitle, sizeof v->subtitle, "Walk-in | unused booking handed back");
-        if (r->booker_here)
-        {
-            snprintf(v->detail, sizeof v->detail, "%s takes over at %s.", r->cfg.booking_name, hm);
-        }
-        else
-        {
-            snprintf(v->detail, sizeof v->detail, "Leaving early? Release it for the next person.");
-        }
+        snprintf(v->subtitle, sizeof v->subtitle, "Booked at this panel | the no-show booking was cancelled");
+        snprintf(v->detail, sizeof v->detail, "Leaving early? Release it for the next person.");
         snprintf(v->btn2, sizeof v->btn2, "Leave early");
         break;
 
-    case RS_CONFLICT:
+    case RS_LATE_BOOKER:   /* the original booker turned up after the release */
     {
         v->theme = THEME_BLUE;
-        snprintf(v->title, sizeof v->title, "%s has arrived", r->cfg.booking_name);
         fmt_hm(hm, sizeof hm, r->released_at_s);
         fmt_hm(hm2, sizeof hm2, r->claim_end_s);
-        snprintf(v->subtitle, sizeof v->subtitle, "Room was released at %s after no signs of use", hm);
+        snprintf(v->title, sizeof v->title, "Booked until %s", hm2);
+        snprintf(v->subtitle, sizeof v->subtitle,
+                 "%s: your booking was cancelled at %s (no-show)", r->cfg.booking_name, hm);
         snprintf(v->detail, sizeof v->detail,
-                 "Fair rule: current user keeps it until %s, then your booking resumes.", hm2);
+                 "Z.1.10 is free until 17:00. Or book this room again from %s in the app.", hm2);
         uint32_t left_ms = (r->ux_deadline_ms > r->now_ms) ? r->ux_deadline_ms - r->now_ms : 0u;
         v->show_countdown = true;
         snprintf(v->countdown, sizeof v->countdown, "%u", (unsigned)((left_ms + 999u) / 1000u));
-        v->countdown_pct = (uint8_t)(r->cfg.conflict_timeout_ms ?
-                                     clamp_pct(left_ms * 100u / r->cfg.conflict_timeout_ms) : 0u);
-        snprintf(v->btn1, sizeof v->btn1, "OK, resume at %s", hm2);
-        snprintf(v->btn2, sizeof v->btn2, "Use Z.1.10 instead");
+        v->countdown_pct = (uint8_t)(r->cfg.late_info_ms ?
+                                     clamp_pct(left_ms * 100u / r->cfg.late_info_ms) : 0u);
+        snprintf(v->btn1, sizeof v->btn1, "OK");
         break;
     }
 
@@ -811,7 +781,7 @@ room_leds_t room_leds(const room_t *r, uint32_t now_ms)
         case RS_PICK:
         case RS_UNDO:     l.green = fast;                         break; /* deciding      */
         case RS_CLAIMED:  l.green = true; l.blue = true;          break; /* yours         */
-        case RS_CONFLICT: l.blue = slow; l.red = !slow;           break; /* attention     */
+        case RS_LATE_BOOKER: l.blue = slow; l.red = !slow;           break; /* attention     */
         default: break;
     }
     return l;

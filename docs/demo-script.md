@@ -18,8 +18,8 @@ Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys ar
 | 1:30 | Turn the **potentiometer**, end on "1 hour". Press **BTN1** (Confirm). | "Yours until 15:12", 10 s undo bar | "She picks a duration with the dial and confirms." |
 | 1:35 | **Mistake**: press **BTN2** (Undo). | "Undone - nothing was booked" | "Wrong button? Undo within 10 seconds." |
 | 1:40 | **BTN1**, **BTN1** (confirm), wait 10 s. | "In use until 15:12". LEDs green + blue | "Now it's hers, and the panel tells the booking system." |
-| 1:55 | Type `b` (booking app: the tutor checks in late). | Blue **"Tutoring group has arrived"**: fair rule, 20 s timer | "The tutor shows up at 14:14. Instead of a fight at the door, the panel explains what happened and proposes a fair rule." |
-| 2:00 | Press **BTN1** ("OK, resume at 15:12"). | "Agreed: booked group resumes at 15:12" | "Lena keeps the room until 15:12, then the tutoring slot resumes. With no answer, the panel applies the same rule by itself." |
+| 1:55 | Type `b` (booking app: the tutor checks in, too late). | Blue **"Booked until 15:12"**: "Tutoring group: your booking was cancelled at 14:12 (no-show)", Z.1.10 is free. Booker's phone says the same | "The tutor turns up at 14:14. They had 5 minutes of grace and could have held the room once. Their booking is cancelled, so Lena keeps the room. The panel says so plainly and points to a free room." |
+| 2:00 | Press **BTN1** ("OK"), or wait 15 s. | Back to "In use until 15:12" | "No arguing at the door: one rule for everyone. To use Z.1.09 again, the tutor books it like anyone else." |
 
 ## Part B: the quiet person (about 0:40)
 

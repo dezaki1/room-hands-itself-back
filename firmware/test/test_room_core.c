@@ -160,44 +160,67 @@ static void claim_now(room_t *r)
     room_input(r, now, IN_BTN1);
 }
 
-static void test_conflict_resume_after(void)
+static void test_late_booker_after_claim(void)
 {
-    puts("booker arrives after a claim: current user keeps it, booking resumes after");
+    puts("booker too late after a claim: booking stays cancelled, walk-in keeps the room");
     room_t r = fresh();
     until_state(&r, RS_RELEASED, 300000);
     claim_now(&r);
     CHECK_STATE(&r, RS_CLAIMED);
+    uint32_t end_before = r.claim_end_s;
     drain(&r);
     room_input(&r, now, IN_BOOKER);
-    CHECK_STATE(&r, RS_CONFLICT);
-    CHECK(has_event(&r, "conflict"));
+    CHECK_STATE(&r, RS_LATE_BOOKER);
+    CHECK(has_event(&r, "late_booker"));
     room_view_t v; room_view(&r, &v);
-    CHECK(strstr(v.detail, "Fair rule") != NULL);
-    room_input(&r, now, IN_BTN1);
+    CHECK(strstr(v.subtitle, "cancelled") != NULL);
+    CHECK(v.btn2[0] == '\0');                         /* no way to take the room back */
+    room_input(&r, now, IN_BTN1);                     /* OK */
     CHECK_STATE(&r, RS_CLAIMED);
-    CHECK(r.booker_here);
+    CHECK(r.claim_end_s == end_before);
+    CHECK(!r.booking_live);
     uint32_t left_real_ms = (r.claim_end_s - room_now_s(&r)) * 100u + 500u;
     run(&r, left_real_ms, 15);
-    CHECK_STATE(&r, RS_IN_USE);
-    CHECK(has_event(&r, "booking_resumed"));
+    CHECK_STATE(&r, RS_FREE);                          /* the old booking never comes back */
+    run(&r, 10000, 15);
+    CHECK_STATE(&r, RS_FREE);
 }
 
-static void test_conflict_timeout_default(void)
+static void test_late_booker_info_times_out(void)
 {
-    puts("conflict with no answer applies the default rule");
+    puts("late-booker info goes back to the walk-in's screen by itself");
     room_t r = fresh();
     until_state(&r, RS_RELEASED, 300000);
     claim_now(&r);
     room_input(&r, now, IN_BOOKER);
-    run(&r, 21000, 15);
+    run(&r, 16000, 15);
     CHECK_STATE(&r, RS_CLAIMED);
 }
 
-static void test_booker_before_claim_restores(void)
+static void test_late_booker_before_claim_must_rebook(void)
 {
-    puts("booker arriving before anyone claims gets the booking back");
+    puts("booker too late but nobody claimed: no restore, they book again like anyone");
     room_t r = fresh();
     until_state(&r, RS_RELEASED, 300000);
+    drain(&r);
+    room_input(&r, now, IN_BOOKER);
+    CHECK_STATE(&r, RS_RELEASED);
+    CHECK(!r.booking_live);
+    CHECK(has_event(&r, "late_booker"));
+    room_view_t v; room_view(&r, &v);
+    CHECK(strstr(v.banner, "cancelled") != NULL);
+    claim_now(&r);                                    /* the booker books it again at the panel */
+    CHECK_STATE(&r, RS_CLAIMED);
+}
+
+static void test_booker_within_grace_keeps_booking(void)
+{
+    puts("booker arriving during the grace or the hold keeps the booking");
+    room_t r = fresh();
+    until_state(&r, RS_GRACE, 300000);
+    room_input(&r, now, IN_HOLD);
+    run(&r, 30000, 15);
+    CHECK_STATE(&r, RS_HELD);
     room_input(&r, now, IN_BOOKER);
     CHECK_STATE(&r, RS_IN_USE);
     CHECK(r.booking_live);
@@ -216,12 +239,12 @@ static void test_checkin_button_keeps_room(void)
 
 static void test_leave_early(void)
 {
-    puts("walk-in leaves early: room goes back to free-to-use");
+    puts("walk-in leaves early: room is free again");
     room_t r = fresh();
     until_state(&r, RS_RELEASED, 300000);
     claim_now(&r);
     room_input(&r, now, IN_BTN2);
-    CHECK_STATE(&r, RS_RELEASED);
+    CHECK_STATE(&r, RS_FREE);
 }
 
 static void test_stationary_noise_is_not_people(void)
@@ -351,9 +374,10 @@ int main(void)
     test_hold_once();
     test_claim_with_undo();
     test_pick_timeout();
-    test_conflict_resume_after();
-    test_conflict_timeout_default();
-    test_booker_before_claim_restores();
+    test_late_booker_after_claim();
+    test_late_booker_info_times_out();
+    test_late_booker_before_claim_must_rebook();
+    test_booker_within_grace_keeps_booking();
     test_checkin_button_keeps_room();
     test_leave_early();
     test_stationary_noise_is_not_people();

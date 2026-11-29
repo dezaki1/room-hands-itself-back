@@ -50,7 +50,8 @@ STATE = {
                 "slot": "14:00-16:00", "status": "booked"},
     "phone": [],                  # notifications on the booker's phone
     "events": [],                 # board event log (newest last)
-    "stats": {"released": 0, "minutes_recovered": 0, "claims": 0, "conflicts": 0},
+    "stats": {"released": 0, "claims": 0, "late": 0},
+    "walkin": None,               # booking made at the panel after a release
 }
 to_board: "queue.Queue[bytes]" = queue.Queue()
 log_file = None
@@ -69,7 +70,7 @@ ROOM_LABEL = {
     "FREE": "free", "BOOKED": "booked - nobody here yet", "IN_USE": "in use",
     "SUSPECT": "booked, but looks empty", "GRACE": "releasing soon", "HELD": "booker on the way",
     "RELEASED": "FREE NOW - ghost booking handed back", "PICK": "someone is taking it",
-    "UNDO": "someone is taking it", "CLAIMED": "walk-in", "CONFLICT": "booker arrived - resolving",
+    "UNDO": "someone is taking it", "CLAIMED": "booked at the panel", "LATE_BOOKER": "late booker told: booking cancelled",
 }
 
 
@@ -104,30 +105,33 @@ def on_board_event(ev: dict):
         phone(f"OK - {room} is held for you until {ev.get('until')}. This works once.")
     elif name == "hold_refused":
         phone(f"{room}: you already used your one hold.", kind="warn")
-    elif name in ("released", "released_early"):
-        b["status"] = "released"
+    elif name == "released":
+        b["status"] = f"cancelled at {ev.get('t')} (no-show)"
         STATE["stats"]["released"] += 1
-        phone(f"{room} was released at {ev.get('t')} because nobody used it. "
-              f"If you still arrive before someone takes it, check in at the door.", kind="warn")
+        phone(f"Your booking of {room} was cancelled at {ev.get('t')} because nobody came. "
+              f"The room is open to everyone now. If you still need it, book it again.", kind="warn")
+    elif name == "released_early":
+        b["status"] = f"ended early at {ev.get('t')}"
     elif name == "claimed":
         STATE["stats"]["claims"] += 1
-        r["label"] = f"walk-in until {ev.get('until')}"
-    elif name == "conflict":
-        STATE["stats"]["conflicts"] += 1
-        phone(f"You're at {room}. It was released at no-show and a student is using it. "
-              f"Fair rule on the panel: they keep it until their end time, then your booking resumes. "
-              f"Z.1.10 is free until 17:00.", kind="ask")
-    elif name == "conflict_resolved":
-        rule = ev.get("rule")
-        b["status"] = "moved to Z.1.10" if rule == "booker_moved" else "resumes after the walk-in"
-        phone(f"Agreed ({rule.replace('_', ' ') if rule else 'default'}).")
-    elif name in ("booking_restored", "checkin") and ev.get("by") in (None, "booker", "button", "voice", "motion"):
+        r["label"] = f"booked at the panel until {ev.get('until')}"
+        STATE["walkin"] = {"room": room, "from": ev.get("t"), "until": ev.get("until")}
+    elif name == "late_booker":
+        STATE["stats"]["late"] += 1
+        if ev.get("room_free"):
+            phone(f"You're at {room}, but your booking was cancelled (no-show). "
+                  f"The room is still free: book it again at the panel.", kind="warn")
+        else:
+            w = STATE.get("walkin") or {}
+            phone(f"You're at {room}, but your booking was cancelled (no-show) and someone else booked it "
+                  f"until {w.get('until', 'later')}. Z.1.10 is free until 17:00.", kind="warn")
+    elif name == "claim_end":
+        STATE["walkin"] = None
+    elif name == "checkin":
         b["status"] = "in use"
     elif name == "release_cancelled":
         b["status"] = "in use (someone is there)"
         phone(f"{room}: someone is in the room, your booking stays.")
-    elif name == "booking_resumed":
-        b["status"] = "in use"
 
 
 def handle_line(line: str, source: str):

@@ -362,8 +362,104 @@ static void test_floor_follows_quiet_room(void)
     CHECK(r2.voice_now);
 }
 
+/* ---- on-board vision: person detector (NPU) + scene change ---- */
+static void vis(room_t *r, uint32_t ms, uint8_t persons, uint16_t change_pm)
+{
+    for (uint32_t i = 0; i < ms; i += 100) { now += 100; room_sound(r, now, 15); room_vision(r, now, persons, change_pm); room_tick(r, now); }
+}
+
+static void test_camera_sees_quiet_reader(void)
+{
+    puts("NPU sees a silent reader: no release even with no sound at all");
+    room_t r = fresh();
+    vis(&r, 7000, 1, 0);                          /* one person in view, silent */
+    CHECK_STATE(&r, RS_IN_USE);                   /* auto check-in by camera */
+    vis(&r, 120000, 1, 0);                        /* 20 room minutes of silence */
+    CHECK_STATE(&r, RS_IN_USE);
+    CHECK(r.empty_pct < 60);
+}
+
+static void test_camera_empty_still_releases(void)
+{
+    puts("camera on and nobody in view: ghost booking still released");
+    room_t r = fresh();
+    vis(&r, 7000, 0, 0);
+    uint32_t t0 = now;
+    while (r.state != RS_RELEASED && now - t0 < 300000) vis(&r, 100, 0, 0);
+    CHECK_STATE(&r, RS_RELEASED);
+}
+
+static void test_item_left_after_walkin(void)
+{
+    puts("walk-in leaves a bag: item flagged, owner told, room state unchanged");
+    room_t r = fresh();
+    until_state(&r, RS_RELEASED, 300000);
+    claim_now(&r);
+    CHECK_STATE(&r, RS_CLAIMED);
+    vis(&r, 3000, 1, 0);                           /* Lena studying */
+    vis(&r, 2000, 1, 80);                          /* bag on the chair while she's there: nothing */
+    CHECK(!r.item_pending);
+    drain(&r);
+    room_input(&r, now, IN_BTN2);                  /* Lena ends early and leaves */
+    CHECK_STATE(&r, RS_FREE);
+    vis(&r, 2000, 0, 80);                          /* nobody in view, scene still changed */
+    CHECK(!r.item_pending);                        /* not yet: needs 3 s */
+    vis(&r, 1500, 0, 80);
+    CHECK(r.item_pending);
+    CHECK(strcmp(r.item_owner, "Walk-in booking") == 0);
+    CHECK(has_event(&r, "item_left"));
+    CHECK_STATE(&r, RS_FREE);                      /* a bag is not an occupant */
+    room_view_t v; room_view(&r, &v);
+    CHECK(strstr(v.notice, "Item left behind") != NULL);
+    CHECK(strcmp(v.title, "Free") == 0);
+    vis(&r, 2000, 1, 80);                          /* someone comes in... */
+    vis(&r, 2500, 0, 5);                           /* ...and the bag is gone */
+    CHECK(!r.item_pending);
+    CHECK(has_event(&r, "item_collected"));
+}
+
+static void test_item_does_not_block_release(void)
+{
+    puts("an item in a booked room does not keep the booking alive");
+    room_t r = fresh();
+    vis(&r, 5000, 0, 90);                          /* something there from before */
+    CHECK(r.item_pending);
+    uint32_t t0 = now;
+    while (r.state != RS_RELEASED && now - t0 < 300000) vis(&r, 100, 0, 90);
+    CHECK_STATE(&r, RS_RELEASED);
+    CHECK(r.item_pending);
+}
+
+static void test_item_escalates(void)
+{
+    puts("unclaimed item escalates to the porters' lodge after an hour");
+    room_t r = fresh();
+    vis(&r, 5000, 0, 90);
+    CHECK(r.item_pending);
+    drain(&r);
+    vis(&r, 365000, 0, 90);                        /* > 60 room minutes */
+    CHECK(r.item_escalated);
+    CHECK(has_event(&r, "item_unclaimed"));
+}
+
+static void test_reference_rules(void)
+{
+    puts("empty-room reference only refreshes when the room is settled and clean");
+    room_t r = fresh();
+    vis(&r, 12000, 0, 0);
+    CHECK(room_vision_reference_ok(&r));
+    vis(&r, 1000, 1, 0);
+    CHECK(!room_vision_reference_ok(&r));          /* someone in view */
+}
+
 int main(void)
 {
+    test_camera_sees_quiet_reader();
+    test_camera_empty_still_releases();
+    test_item_left_after_walkin();
+    test_item_does_not_block_release();
+    test_item_escalates();
+    test_reference_rules();
     test_speech_pattern_detected();
     test_slam_and_typing_not_voice();
     test_floor_follows_quiet_room();

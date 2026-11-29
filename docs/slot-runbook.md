@@ -25,6 +25,20 @@ Bring: `dist/door-panel-upload.zip` (from `python tools/make_bundle.py`), this p
 | 27 | Type `r` (restart) **from the page** ("restart demo"), start the recorder, and run `docs/demo-script.md` once end to end (~4 min). The booker answers on the page's phone ("Still coming" / "I'm here"). | Full recording + serial log |
 | 50 | Stop. Save the Tera Term log. Download the power graphs (CSV) if you want them for the pitch. | |
 
+## Build B: on-board AI (only once build A is recorded, ~15 min)
+
+| Do | Check |
+|---|---|
+| New Application → KIT_PSE84_EVAL_EPC2 → **Machine Learning AI Hub Deploy Vision** (Boot switch ON) | App folder created |
+| `python C:\Users\DELL\door-panel\install_vision.py <vision app folder>` | `[1/3] [2/3] [3/3] done` |
+| `make build -j8 TARGET=KIT_PSE84_EVAL_EPC2 CONFIG=Debug`, then `make program` | |
+| Turn on your **webcam** in the Live Lab page | The kit's camera films the vision display. Camera 2 shows the camera view with person boxes and our status line at the bottom |
+| Step into the webcam view | Tera Term shows `{"ev":"vision","persons":1,...}`. A booked room checks in by itself |
+| Type `r`, stay out of view: booked → "nobody here" → "Free at …" | Released without any sound |
+| Restart, sit still in view, silent | **No release**: the NPU sees you. This is the AI shot for the video |
+| Put an object (bag, bottle) in view, book with BTN1, end early with BTN2, step out | `{"ev":"item_left",...}` and "Item left behind" in the status line. Take the object away and `item_collected` follows |
+| If persons stays 0 while you're in view | The middleware doesn't draw through `draw_rectangle()`. Record what the screen shows (boxes on Camera 2) and say the hook needs one more step |
+
 ## If something goes wrong
 - **`booking_server.py --serial COM4` fails** (no pyserial and the plain COM open doesn't work): try `pip install pyserial`. If that's blocked, keep Tera Term for the demo and type `h` / `b` there for the booker. Afterwards, on the laptop: `python server/booking_server.py --replay <log>` to show the floor and phone, labelled REPLAY. Save the Tera Term log with timestamps off; replay also accepts plain lines.
 - **Panel stays black / coloured screens**: switch to Carousel and back, press RESET, or unplug and plug in the lab (Live Lab known issue).

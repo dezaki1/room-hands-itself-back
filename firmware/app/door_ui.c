@@ -3,7 +3,7 @@
  *
  * Layout
  *   0..232   status panel in the state colour: room, clock, title, detail
- *   240..376 evidence (left) + "looks empty" confidence and countdown (right)
+ *   240..376 forgotten-item notice (left) + countdown (right), or the picker
  *            or the duration picker
  *   388..460 two big buttons, each tagged with the physical button (BTN1/BTN2)
  *   462..478 footer: what the panel decides on and what it never stores
@@ -38,16 +38,13 @@
 #define C_MUTED     0x8A96A3
 #define C_TEXT      0xF2F5F7
 #define C_DARK_TEXT 0x1A1A1A
-#define C_OK        0x4CD07D
-#define C_ALERT     0xFFB547
 
 static const uint32_t theme_bg[4]   = { 0xC62828, 0xF2A900, 0x1E8E3E, 0x1565C0 };
 static const uint32_t theme_text[4] = { C_TEXT, C_DARK_TEXT, C_TEXT, C_TEXT };
 
 /* ---- widgets ---- */
 static lv_obj_t *panel, *lbl_room, *lbl_clock, *lbl_title, *lbl_sub, *lbl_detail;
-static lv_obj_t *lbl_ev[VIEW_EVIDENCE];
-static lv_obj_t *lbl_conf_t, *lbl_conf_v, *bar_conf;
+static lv_obj_t *notice_box, *notice_dot, *notice_lbl;
 static lv_obj_t *lbl_cd, *lbl_cd_cap, *bar_cd;
 static lv_obj_t *opt_box[ROOM_N_OPTIONS], *opt_lbl[ROOM_N_OPTIONS];
 static lv_obj_t *btn1, *btn1_lbl, *btn1_chip, *btn2, *btn2_lbl, *btn2_chip;
@@ -168,29 +165,18 @@ void door_ui_create(door_ui_input_cb_t on_input, door_ui_option_cb_t on_option)
     lbl_sub    = label(panel, 24, 116, 752, FONT_M, C_TEXT);
     lbl_detail = label(panel, 24, 152, 752, FONT_M, C_TEXT);
 
-    /* evidence */
-    for (int i = 0; i < VIEW_EVIDENCE; i++)
-    {
-        lbl_ev[i] = label(scr, 24, 248 + i * 40, 440, FONT_M, C_TEXT);
-    }
-
-    /* confidence */
-    lbl_conf_t = label(scr, 480, 250, 0, FONT_M, C_MUTED);
-    lv_label_set_text(lbl_conf_t, "Looks empty");
-    lbl_conf_v = label(scr, 0, 244, 0, FONT_L, C_TEXT);
-    lv_obj_align(lbl_conf_v, LV_ALIGN_TOP_RIGHT, -24, 244);
-    bar_conf = lv_bar_create(scr);
-    lv_obj_set_pos(bar_conf, 480, 284);
-    lv_obj_set_size(bar_conf, 296, 16);
-    lv_bar_set_range(bar_conf, 0, 100);
-    lv_obj_set_style_bg_color(bar_conf, lv_color_hex(C_CARD), LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(bar_conf, LV_OPA_COVER, LV_PART_MAIN);
+    /* forgotten-item notice (an overlay: the room state above is unchanged) */
+    notice_box = box(scr, 24, 248, 420, 120, C_CARD);
+    lv_obj_set_style_radius(notice_box, 14, 0);
+    notice_dot = box(notice_box, 16, 22, 12, 12, theme_bg[3]);
+    lv_obj_set_style_radius(notice_dot, 6, 0);
+    notice_lbl = label(notice_box, 40, 14, 364, FONT_M, C_TEXT);
 
     /* countdown */
-    lbl_cd     = label(scr, 480, 308, 0, FONT_XL, C_TEXT);
-    lbl_cd_cap = label(scr, 600, 320, 180, FONT_S, C_MUTED);
+    lbl_cd     = label(scr, 480, 262, 0, FONT_XL, C_TEXT);
+    lbl_cd_cap = label(scr, 480, 322, 296, FONT_S, C_MUTED);
     bar_cd = lv_bar_create(scr);
-    lv_obj_set_pos(bar_cd, 480, 366);
+    lv_obj_set_pos(bar_cd, 480, 350);
     lv_obj_set_size(bar_cd, 296, 8);
     lv_bar_set_range(bar_cd, 0, 100);
     lv_obj_set_style_bg_color(bar_cd, lv_color_hex(C_CARD), LV_PART_MAIN);
@@ -240,7 +226,6 @@ static void apply_theme(int th)
     }
     lv_obj_set_style_bg_color(btn1, lv_color_hex(bg), 0);
     lv_obj_set_style_text_color(btn1_lbl, lv_color_hex(fg), 0);
-    lv_obj_set_style_bg_color(bar_conf, lv_color_hex(theme_bg[1]), LV_PART_INDICATOR);
     lv_obj_set_style_bg_color(bar_cd, lv_color_hex(bg), LV_PART_INDICATOR);
     for (int i = 0; i < ROOM_N_OPTIONS; i++)
     {
@@ -250,7 +235,6 @@ static void apply_theme(int th)
 
 void door_ui_render(const room_view_t *v)
 {
-    char buf[96];
 
     if ((int)v->theme != s_theme) { s_theme = (int)v->theme; apply_theme(s_theme); }
 
@@ -260,30 +244,10 @@ void door_ui_render(const room_view_t *v)
     set_text(lbl_sub, 3, v->subtitle);
     set_text(lbl_detail, 4, v->detail);
 
-    /* evidence lines with a symbol per channel; colour = what it points to */
-    static const char *const sym[VIEW_EVIDENCE] = { LV_SYMBOL_AUDIO, LV_SYMBOL_SHUFFLE, LV_SYMBOL_HOME };
-    for (int i = 0; i < VIEW_EVIDENCE; i++)
-    {
-        show(lbl_ev[i], v->show_evidence);
-        if (v->show_evidence)
-        {
-            snprintf(buf, sizeof buf, "%s  %s", sym[i], v->evidence[i]);
-            set_text(lbl_ev[i], 5 + i, buf);
-            lv_obj_set_style_text_color(lbl_ev[i],
-                lv_color_hex(v->evidence_alert[i] ? C_ALERT : C_OK), 0);
-        }
-    }
-
-    show(lbl_conf_t, v->show_conf);
-    show(lbl_conf_v, v->show_conf);
-    show(bar_conf, v->show_conf);
-    if (v->show_conf)
-    {
-        snprintf(buf, sizeof buf, "%u %%", (unsigned)v->conf_pct);
-        set_text(lbl_conf_v, 8, buf);
-        lv_obj_align(lbl_conf_v, LV_ALIGN_TOP_RIGHT, -24, 244);
-        lv_bar_set_value(bar_conf, v->conf_pct, LV_ANIM_OFF);
-    }
+    /* forgotten item: shown beside whatever the room state is */
+    bool notice = v->notice[0] != '\0' && !v->show_options;
+    show(notice_box, notice);
+    if (notice) { set_text(notice_lbl, 5, v->notice); }
 
     show(lbl_cd, v->show_countdown);
     show(lbl_cd_cap, v->show_countdown);
@@ -291,9 +255,9 @@ void door_ui_render(const room_view_t *v)
     if (v->show_countdown)
     {
         set_text(lbl_cd, 9, v->countdown);
-        const char *cap = (v->state == RS_UNDO)     ? "s to undo" :
-                          (v->state == RS_LATE_BOOKER) ? "s, then back to the booking" :
-                                                      "until the room is released";
+        const char *cap = (v->state == RS_UNDO)        ? "seconds to undo" :
+                          (v->state == RS_LATE_BOOKER) ? "seconds" :
+                                                         "until the room is free";
         set_text(lbl_cd_cap, 10, cap);
         lv_bar_set_value(bar_cd, v->countdown_pct, LV_ANIM_OFF);
     }

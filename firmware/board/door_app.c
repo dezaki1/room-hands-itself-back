@@ -13,6 +13,9 @@
  *   h       booking server: booker answered "still coming"
  *   b       booking server: booker checked in (app / badge)
  *   l       stream the mic level (calibration), again to stop
+ *   p       SIMULATED person-detector output: toggle 1 person / nobody in view
+ *   o       SIMULATED scene change: toggle "something left on the desk"
+ *           (build B gets both from the camera and the NPU instead)
  *   s       print state      r  restart the demo      ?  help
  * Lines starting with '/' (finish with Enter):
  *   /snd N      raw mic level 0..100      /pot N   dial 0..1000
@@ -22,7 +25,9 @@
  * combined with it (max of both) and every injection is printed as "sim".
  *****************************************************************************/
 #include "door_app.h"
+#if !DOOR_NO_UI
 #include "door_ui.h"
+#endif
 #include "room_core.h"
 #if DOOR_USE_MIC
 #include "door_mic.h"
@@ -62,6 +67,14 @@ static bool     s_line_mode;
 static uint32_t s_speed = 10u;
 static int32_t  s_pot_permille = -1;
 
+/* vision results: written by the vision task (or the console), read here */
+static volatile int16_t  s_vis_persons = -1;     /* -1 = no vision yet */
+static volatile uint16_t s_vis_change;
+static volatile bool     s_vis_ref_ok;
+static int16_t           s_vis_last_persons = -1;
+static char              s_status[2][64];
+static volatile uint8_t  s_status_idx;
+
 typedef struct
 {
     GPIO_PRT_Type *port;
@@ -96,6 +109,7 @@ static void send_input(room_input_t in)
     s_last_render = 0u;                    /* redraw now */
 }
 
+#if !DOOR_NO_UI
 static void on_touch_input(room_input_t in) { send_input(in); }
 
 static void on_touch_option(uint8_t option)
@@ -103,6 +117,7 @@ static void on_touch_option(uint8_t option)
     room_dial(&s_room, now_ms(), (uint16_t)(option * 333u + 166u));
     s_last_render = 0u;
 }
+#endif
 
 static void restart(void)
 {
@@ -213,6 +228,9 @@ static void handle_char(char c)
         case 'q': s_sim_level = SIM_IDLE_LEVEL;
                   printf("{\"ev\":\"sim\",\"what\":\"sound\",\"level\":%u}\r\n", SIM_IDLE_LEVEL); break;
         case 'l': s_stream_mic = !s_stream_mic; break;
+        case 'p': door_app_vision(s_vis_persons > 0 ? 0u : 1u, s_vis_change, true); break;
+        case 'o': door_app_vision(s_vis_persons > 0 ? (uint8_t)s_vis_persons : 0u,
+                                  s_vis_change >= 40u ? 0u : 80u, true); break;
         case 's': print_state(); break;
         case 'r': restart(); break;
         case '?': print_help(); break;
@@ -318,9 +336,37 @@ void door_app_start(void)
 
     print_help();
     restart();
+#if !DOOR_NO_UI
     door_ui_create(on_touch_input, on_touch_option);
+#endif
     s_last_render = 0u;
 }
+
+void door_app_task(void *arg)
+{
+    (void)arg;
+    door_app_start();
+    for (;;)
+    {
+        uint32_t wait = door_app_poll();
+        vTaskDelay(pdMS_TO_TICKS(wait));
+    }
+}
+
+void door_app_vision(uint8_t persons, uint16_t change_pm, bool simulated)
+{
+    if (simulated)
+    {
+        printf("{\"ev\":\"sim\",\"what\":\"vision\",\"persons\":%u,\"change_pm\":%u}\r\n",
+               (unsigned)persons, (unsigned)change_pm);
+    }
+    s_vis_change  = change_pm;
+    s_vis_persons = (int16_t)persons;
+}
+
+bool door_app_reference_ok(void) { return s_vis_ref_ok; }
+
+const char *door_app_status_line(void) { return s_status[s_status_idx]; }
 
 uint32_t door_app_poll(void)
 {
@@ -350,6 +396,18 @@ uint32_t door_app_poll(void)
         }
 #endif
         room_sound(&s_room, t, level);
+        int16_t persons = s_vis_persons;
+        if (persons >= 0)
+        {
+            room_vision(&s_room, t, (uint8_t)persons, s_vis_change);
+            if (persons != s_vis_last_persons)
+            {
+                printf("{\"ev\":\"vision\",\"persons\":%d,\"change_pm\":%u}\r\n",
+                       (int)persons, (unsigned)s_vis_change);
+                s_vis_last_persons = persons;
+            }
+            s_vis_ref_ok = room_vision_reference_ok(&s_room);
+        }
 #if DOOR_USE_POT
         poll_pot(t);
 #endif
@@ -364,7 +422,13 @@ uint32_t door_app_poll(void)
         s_last_render = t;
         room_view_t v;
         room_view(&s_room, &v);
+#if !DOOR_NO_UI
         door_ui_render(&v);
+#endif
+        uint8_t next = (uint8_t)(s_status_idx ^ 1u);
+        snprintf(s_status[next], sizeof s_status[next], "%s %s  %s%s", v.room, v.clock, v.title,
+                 v.notice[0] ? "  | item left" : "");
+        s_status_idx = next;
     }
 
     if (t - s_last_hb >= HEARTBEAT_MS)

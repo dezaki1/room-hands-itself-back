@@ -39,6 +39,8 @@ Every decision runs on the board. The server only mirrors state and forwards the
 | Potentiometer = duration dial | **Real** (SAR ADC) | Fallback: BTN2 "Next option" |
 | LEDs (red, green, blue) | **Real** | Corridor light, visible on Camera 1 |
 | Microphone sound level / voice activity | **Real** PDM mic on the CM55 (`--mic` build, `firmware/board/door_mic.c`). The sound reaches the lab through our browser mic → lab speaker → board mic. Fallback: **SIMULATED** level typed over UART (`v` / `q` / `/snd N`), printed as `"ev":"sim"` | The ISR keeps only energy and zero crossings, never samples. Voice = level above an adaptive noise floor for 1.5 s (pauses up to 0.6 s allowed); the first 2 s after start only learn the floor |
+| Person detector (AI) | **Real, on the Ethos-U55 NPU** in build B: Infineon's person-segmentation model on the USB camera, which films our webcam on the lab's vision display. In build A its output is **SIMULATED** with `p` | Only "people in view" leaves the vision code. No image is stored. See `docs/onboard-ai.md` |
+| Forgotten items | **Real** scene-change check on the CM55 in build B (16 × 12 brightness grid vs. the empty-room reference). **SIMULATED** with `o` in build A | Flagged only when the detector sees nobody, so it never changes the room state |
 | Motion sensor | **SIMULATED** raw pulse (`m`) | The kit has no PIR or radar |
 | Door contact | **SIMULATED** raw pulse (`d`) | |
 | Booker "still coming" / booker check-in | **SIMULATED** booking-app messages (`h` / `b`), via the mock server in M3 | These are a human's own answers, not sensor decisions |
@@ -53,10 +55,11 @@ Every decision runs on the board. The server only mirrors state and forwards the
 |---|---|
 | `firmware/core/` | `room_core.c/.h`: hardware-free brain (C99, no malloc, no float) |
 | `firmware/app/` | `door_ui.c/.h`: LVGL v9 door panel (800×480) |
-| `firmware/board/` | `door_app.c/.h`: PSOC Edge glue (GPIO, SAR ADC, UART, mic) |
+| `firmware/board/` | `door_app.c`: PSOC Edge glue (GPIO, SAR ADC, UART). `door_mic.c`: PDM mic. `door_vision.c`: hooks into the NPU person detector (build B) |
 | `firmware/test/` | host unit tests (`sh firmware/test/run_tests.sh`) |
 | `firmware/sim/` | host simulator: real core + UI on LVGL, renders `docs/screens/*.png` |
 | `tools/install_into_example.py` | installs the firmware into Infineon's `gfx-lvgl-demo` app (two hooks in `main.c`, two fonts in `lv_conf.h`) |
+| `tools/install_vision.py` | build B: installs the room logic into Infineon's `ml-aihub-deploy-vision` app (person detector on the NPU) |
 | `tools/make_bundle.py` | builds `dist/door-panel-upload.zip` for the Live Lab File Upload |
 | `docs/` | recon, slot runbook, demo script, pitch outline, screenshots |
 
@@ -80,13 +83,14 @@ python firmware/sim/build_sim.py       # renders docs/screens/*.png
 ```
 
 ## Design choices (and why)
-- **Evidence, not a guess.** Empty confidence = weighted "time since last signal" per channel (voice 45 %, motion 40 %, door 15 %, each saturating at 8 / 10 / 15 min). It's simple enough to explain on the panel in one line per channel. "Looks empty" at 60 %, release countdown at 85 %.
+- **Decisions on screen, scores inside.** The board fuses person detector, voice, motion and door into an internal "room is empty" score (weights in `docs/onboard-ai.md`). The panel never shows a percentage. It shows the decision and one plain fact: "No one has been here since 14:00". "Booked, nobody here" at 60 %, release countdown at 85 %.
+- **Forgotten items are an overlay, not a state.** A bag left behind is flagged ("Item left behind at 15:12. The last user has been told") but never keeps a booking alive or blocks a release.
 - **Voice = sustained activity.** The sound level must stay above an adaptive noise floor for 1.5 s (with short pauses allowed). A single bang doesn't count, and a constant sound for over a minute (fan, projector) is learned as background.
 - **A door event alone is weak.** It could be someone leaving, so it can't stop a release.
 - **Fairness, one rule for everyone.** The booker is notified and gets a visible 5-minute grace, plus one "still coming" hold (+10 min). Arriving during that time keeps the booking. Arriving later: the booking is cancelled for good. If the room is still free, they book it again at the panel like anyone else. If someone has booked it, that person keeps it, and the panel shows the late booker a free room (Z.1.10).
 - **Mistakes.** Every claim has a 10 s undo. The picker times out to the previous state. "Leave early" releases the room again.
 - **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = looks empty, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing.
-- **Privacy**: no camera, no audio stored or sent. Only a 0–100 sound level and decisions leave the board's logic.
+- **Privacy**: no audio and no images stored or sent. Only a 0–100 sound level, a person count, a scene-change share and the decisions leave the sensing code.
 
 ## License
 

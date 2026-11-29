@@ -69,6 +69,10 @@ typedef struct
      * as fully "empty", and its weight (weights sum to 100) */
     uint32_t    t_voice_s, t_motion_s, t_door_s;
     uint8_t     w_voice, w_motion, w_door;
+    /* with the on-board person detector (NPU) running, the camera becomes the
+     * strongest channel and these weights replace the ones above */
+    uint32_t    t_person_s;
+    uint8_t     wc_person, wc_voice, wc_motion, wc_door;
 
     uint8_t     suspect_pct;     /* empty-confidence to show "looks empty" */
     uint8_t     grace_pct;       /* empty-confidence to start the grace    */
@@ -82,6 +86,12 @@ typedef struct
     uint32_t    pick_timeout_ms;
     uint32_t    late_info_ms;
     uint32_t    banner_ms;
+
+    /* forgotten items (camera scene change while the detector sees nobody) */
+    uint16_t    item_change_pm;  /* share of the view that changed, permille */
+    uint32_t    item_confirm_ms; /* real ms the change must persist         */
+    uint32_t    item_window_s;   /* room s after a session ends to attribute */
+    uint32_t    item_unclaimed_s;/* room s until "hand it to the porters"    */
 } room_cfg_t;
 
 /* Demo defaults: room Z.1.09, Tutoring group 14:00-16:00, clock starts 13:59,
@@ -134,6 +144,24 @@ typedef struct
     uint32_t     confirmed_s;
     uint32_t     released_at_s;
 
+    /* on-board vision (person detector on the NPU + scene change) */
+    bool         camera_on;       /* vision frames are arriving             */
+    uint8_t      persons;         /* people the detector sees right now     */
+    uint32_t     last_person_s;
+    uint16_t     change_pm;       /* scene change vs. the empty-room view   */
+    uint32_t     change_since_ms; /* LOUD_NONE-style sentinel: 0xFFFFFFFF   */
+    uint32_t     calm_since_ms;
+    uint32_t     last_person_ms;
+
+    /* forgotten item: an overlay, never a room state */
+    bool         item_pending;
+    bool         item_escalated;
+    uint32_t     item_since_s;
+    char         item_owner[40];
+    uint32_t     session_end_s;   /* when the last group/walk-in left       */
+    char         session_who[40];
+    uint16_t     items_reported;
+
     /* outbound event queue for UART / Wi-Fi (JSON lines) */
     char         out[ROOM_OUT_Q][ROOM_OUT_LEN];
     uint8_t      out_head, out_count;
@@ -148,6 +176,13 @@ void         room_tick(room_t *r, uint32_t now_ms);
 void         room_sound(room_t *r, uint32_t now_ms, uint8_t level);
 /* Discrete inputs: buttons, raw sensor pulses, booker messages. */
 void         room_input(room_t *r, uint32_t now_ms, room_input_t in);
+/* One vision frame from the on-board person detector (Ethos-U55 NPU):
+ * persons = people in view, change_pm = share of the view (permille) that
+ * differs from the last empty-room reference. */
+void         room_vision(room_t *r, uint32_t now_ms, uint8_t persons, uint16_t change_pm);
+/* True while the vision adapter may refresh its empty-room reference:
+ * nobody seen for a while, no session running, no item pending. */
+bool         room_vision_reference_ok(const room_t *r);
 /* Analog dial 0..1000 (potentiometer). Selects the duration in PICK. */
 void         room_dial(room_t *r, uint32_t now_ms, uint16_t permille);
 
@@ -159,7 +194,6 @@ const char  *room_take_event(room_t *r);
 const char  *room_state_name(room_state_t s);
 
 /* ------------------------------------------------------- view model */
-#define VIEW_EVIDENCE 3
 
 typedef struct
 {
@@ -167,14 +201,10 @@ typedef struct
     room_theme_t theme;
     char  clock[8];               /* "14:07"                      */
     char  room[16];               /* "Z.1.09"                     */
-    char  title[40];              /* "Booked, but looks empty"    */
+    char  title[40];              /* "Releasing at 14:12"         */
     char  subtitle[64];           /* "Tutoring group · 14:00-16:00"*/
     char  detail[96];             /* one plain-language sentence  */
-    bool  show_evidence;
-    char  evidence[VIEW_EVIDENCE][48];
-    bool  evidence_alert[VIEW_EVIDENCE];  /* true = points to "empty" */
-    bool  show_conf;
-    uint8_t conf_pct;
+    char  notice[80];             /* forgotten item, "" = none    */
     bool  show_countdown;
     char  countdown[8];           /* "2:31"                       */
     uint8_t countdown_pct;        /* remaining, 100 -> 0          */

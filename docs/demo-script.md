@@ -29,6 +29,19 @@ Show **Camera 2** (panel) big and **Camera 1** (LEDs) + Tera Term small. Keys ar
 | 2:30 | During the countdown, **talk into your browser mic** for ~3 s (M2 build: it plays through the lab speaker, the board's PDM mic hears it, and the CM55 detects voice). Fallback (M1 build or no audio path): type `v` (SIMULATED level 70), wait 3 s, then `q`, and say it's simulated. | "Someone's here - keeping the booking." Back to red "In use" | "Two seconds of steady voices and it backs off by itself. One bang or a door alone isn't enough, and a fan that runs for a minute stops counting." |
 | 2:40 | `/speed 10` + Enter. | | |
 
+## Part C: forgotten item (about 0:30)
+
+| Real time | Do | Panel | Say |
+|---|---|---|---|
+| 2:45 | Lena presses **BTN2** ("End early") and leaves. Build B: put a bottle in the webcam view, then step out of view. Build A: type `o` (SIMULATED scene change) | After 3 s: "Item left behind at 14:15. The last user has been told". Room stays **Free**, short blue blink | "A bag isn't a person, so it never keeps a ghost booking alive. But the room noticed it and told the last user." |
+| 3:00 | Take the bottle away (build B) or type `o` again | "Item collected. Thanks" | |
+
+## Part D: the AI shot (build B only, about 0:30)
+
+| Do | Say |
+|---|---|
+| Type `r`. Sit still in the webcam view, silent | "No sound at all, but the person detector on the board's NPU sees someone, so the booking stays. The microphone alone would have released it." |
+
 ## Other mistakes to show if there is time
 - In the picker, wait 15 s without input → "No choice made - nothing changed".
 - During the countdown, type `h` (booker "still coming") → "Booker is on the way", held once. Type `h` again → "Hold already used once".

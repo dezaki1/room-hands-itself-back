@@ -50,7 +50,9 @@ STATE = {
                 "slot": "14:00-16:00", "status": "booked"},
     "phone": [],                  # notifications on the booker's phone
     "events": [],                 # board event log (newest last)
-    "stats": {"released": 0, "claims": 0, "late": 0},
+    "stats": {"released": 0, "claims": 0, "late": 0, "items": 0},
+    "lost_found": [],             # items the board reported
+    "outbox": [],                 # messages sent to people (mock)
     "walkin": None,               # booking made at the panel after a release
 }
 to_board: "queue.Queue[bytes]" = queue.Queue()
@@ -129,6 +131,26 @@ def on_board_event(ev: dict):
         STATE["walkin"] = None
     elif name == "checkin":
         b["status"] = "in use"
+    elif name == "item_left":
+        STATE["stats"]["items"] += 1
+        owner = ev.get("owner", "unknown")
+        STATE["lost_found"].append({"room": room, "left": ev.get("left"), "owner": owner, "status": "in the room"})
+        r["item"] = True
+        # Tell whoever used the room last. The mock phone is the tutor's;
+        # a walk-in (Lena) gets the message through the booking she made.
+        if owner.startswith("Tutoring"):
+            phone(f"You may have left something in {room} (around {ev.get('left')}). "
+                  f"It is still in the room.", kind="warn")
+        STATE["outbox"].append(f"{now_hms()}  to {owner}: item left in {room} around {ev.get('left')}")
+    elif name == "item_collected":
+        r["item"] = False
+        for it in STATE["lost_found"]:
+            if it["room"] == room and it["status"] != "collected":
+                it["status"] = "collected"
+    elif name == "item_unclaimed":
+        for it in STATE["lost_found"]:
+            if it["room"] == room and it["status"] == "in the room":
+                it["status"] = "to the porters' lodge"
     elif name == "release_cancelled":
         b["status"] = "in use (someone is there)"
         phone(f"{room}: someone is in the room, your booking stays.")
@@ -276,7 +298,8 @@ class Handler(BaseHTTPRequestHandler):
     # Booker answers come from a human on the phone. Sensor keys are labelled
     # SIMULATED in the page. Nothing here decides about the room.
     ALLOWED = {"hold": "h", "arrive": "b", "btn1": "1", "btn2": "2", "talk": "v",
-               "quiet": "q", "motion": "m", "door": "d", "state": "s", "restart": "r"}
+               "quiet": "q", "motion": "m", "door": "d", "state": "s", "restart": "r",
+               "person": "p", "object": "o"}
 
     def do_POST(self):
         name = self.path.rsplit("/", 1)[-1]

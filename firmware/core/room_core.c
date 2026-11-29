@@ -71,7 +71,23 @@ static void banner(room_t *r, const char *text)
     r->banner_until_ms = r->now_ms + r->cfg.banner_ms;
 }
 
-static void set_state(room_t *r, room_state_t s) { r->state = s; }
+static bool in_session(room_state_t s)
+{
+    return s == RS_IN_USE || s == RS_CLAIMED || s == RS_LATE_BOOKER;
+}
+
+/* Every state change goes through here, so the end of a session (a group or
+ * a walk-in leaving) is recorded once, for forgotten-item attribution. */
+static void set_state(room_t *r, room_state_t s)
+{
+    if (in_session(r->state) && !in_session(s))
+    {
+        r->session_end_s = room_now_s(r);
+        snprintf(r->session_who, sizeof r->session_who, "%s",
+                 r->state == RS_IN_USE ? r->cfg.booking_name : "Walk-in booking");
+    }
+    r->state = s;
+}
 
 static bool booking_running(const room_t *r, uint32_t t)
 {
@@ -120,7 +136,17 @@ static void update_empty(room_t *r)
     uint32_t m = channel_empty(t, max_u32(r->last_motion_s, r->confirmed_s), r->cfg.t_motion_s);
     uint32_t d = channel_empty(t, max_u32(r->last_door_s,   r->confirmed_s), r->cfg.t_door_s);
     if (r->voice_now) { v = 0u; }
-    uint32_t sum = r->cfg.w_voice * v + r->cfg.w_motion * m + r->cfg.w_door * d;
+    uint32_t sum;
+    if (r->camera_on)
+    {
+        uint32_t p = channel_empty(t, max_u32(r->last_person_s, r->confirmed_s), r->cfg.t_person_s);
+        if (r->persons > 0u) { p = 0u; }
+        sum = r->cfg.wc_person * p + r->cfg.wc_voice * v + r->cfg.wc_motion * m + r->cfg.wc_door * d;
+    }
+    else
+    {
+        sum = r->cfg.w_voice * v + r->cfg.w_motion * m + r->cfg.w_door * d;
+    }
     r->empty_pct = (uint8_t)clamp_pct(sum / 100u);
 }
 
@@ -176,6 +202,15 @@ void room_cfg_default(room_cfg_t *c)
     c->pick_timeout_ms  = 15000u;
     c->late_info_ms = 15000u;
     c->banner_ms        = 5000u;
+    c->t_person_s       = 8u * 60u;
+    c->wc_person        = 50u;
+    c->wc_voice         = 30u;
+    c->wc_motion        = 10u;
+    c->wc_door          = 10u;
+    c->item_change_pm   = 40u;          /* 4 % of the view */
+    c->item_confirm_ms  = 3000u;
+    c->item_window_s    = 30u * 60u;
+    c->item_unclaimed_s = 60u * 60u;
 }
 
 void room_init(room_t *r, const room_cfg_t *cfg, uint32_t now_ms)
@@ -190,6 +225,8 @@ void room_init(room_t *r, const room_cfg_t *cfg, uint32_t now_ms)
     r->noise_floor_q8 = 20 * 256;
     r->loud_since_ms  = LOUD_NONE;
     r->warm_until_ms  = now_ms + 2000u;
+    r->change_since_ms = LOUD_NONE;
+    r->calm_since_ms   = LOUD_NONE;
     r->booking_live   = true;
     r->option         = 1u;
     set_state(r, booking_running(r, t) ? RS_BOOKED : RS_FREE);
@@ -229,6 +266,12 @@ void room_tick(room_t *r, uint32_t now_ms)
     update_empty(r);
 
     if (r->banner[0] && r->now_ms >= r->banner_until_ms) { r->banner[0] = '\0'; }
+
+    if (r->item_pending && !r->item_escalated && t - r->item_since_s >= r->cfg.item_unclaimed_s)
+    {
+        r->item_escalated = true;
+        emit(r, "item_unclaimed", "\"action\":\"porters_lodge\"");
+    }
 
     /* booking ends: everything that belongs to the booking goes FREE */
     if (t >= r->cfg.booking_end_s)
@@ -283,7 +326,7 @@ void room_tick(room_t *r, uint32_t now_ms)
             {
                 r->ghosts_released++;
                 do_release(r, t, "released");
-                banner(r, "Booking released - the room is free to use.");
+                banner(r, "Booking cancelled. The room is free");
             }
             break;
 
@@ -378,6 +421,82 @@ void room_sound(room_t *r, uint32_t now_ms, uint8_t level)
         }
     }
     if (r->voice_now) { r->last_voice_s = room_now_s(r); }
+}
+
+/* ===================================================== on-board vision */
+
+/* States in which a changed scene with nobody in view can be a forgotten item.
+ * During a session belongings are normal, so nothing is flagged then. */
+static bool item_watch_state(room_state_t s)
+{
+    return s == RS_FREE || s == RS_RELEASED || s == RS_BOOKED ||
+           s == RS_SUSPECT || s == RS_GRACE || s == RS_HELD;
+}
+
+bool room_vision_reference_ok(const room_t *r)
+{
+    uint32_t t = room_now_s(r);
+    bool quiet_for_a_while = r->persons == 0u && (r->now_ms - r->last_person_ms) > 10000u;
+    bool after_session     = r->session_who[0] && (t - r->session_end_s) < r->cfg.item_window_s;
+    return quiet_for_a_while && !in_session(r->state) && !r->item_pending && !after_session;
+}
+
+void room_vision(room_t *r, uint32_t now_ms, uint8_t persons, uint16_t change_pm)
+{
+    if (now_ms >= r->now_ms) { r->now_ms = now_ms; }
+    uint32_t t = room_now_s(r);
+    bool was_on = r->camera_on;
+    r->camera_on = true;
+    r->persons   = persons;
+    r->change_pm = change_pm;
+    if (!was_on) { r->last_person_s = t; }   /* channel starts neutral */
+
+    if (persons > 0u)
+    {
+        r->last_person_s  = t;
+        r->last_person_ms = r->now_ms;
+        update_empty(r);
+        presence_seen(r, "camera");
+        r->change_since_ms = LOUD_NONE;       /* people in view: not an item */
+        return;
+    }
+
+    /* nobody in view: a changed scene that stays changed is a forgotten item */
+    bool changed = change_pm >= r->cfg.item_change_pm;
+    if (changed)
+    {
+        r->calm_since_ms = LOUD_NONE;
+        if (r->change_since_ms == LOUD_NONE) { r->change_since_ms = r->now_ms; }
+        if (!r->item_pending && item_watch_state(r->state) &&
+            (r->now_ms - r->change_since_ms) >= r->cfg.item_confirm_ms)
+        {
+            bool recent = r->session_who[0] && (t - r->session_end_s) < r->cfg.item_window_s;
+            char extra[96], hm[8];
+            r->item_pending   = true;
+            r->item_escalated = false;
+            r->item_since_s   = t;
+            r->items_reported++;
+            snprintf(r->item_owner, sizeof r->item_owner, "%s", recent ? r->session_who : "");
+            fmt_hm(hm, sizeof hm, recent ? r->session_end_s : t);
+            snprintf(extra, sizeof extra, "\"owner\":\"%s\",\"left\":\"%s\",\"area_pm\":%u",
+                     recent ? r->session_who : "unknown", hm, (unsigned)change_pm);
+            emit(r, "item_left", extra);
+        }
+    }
+    else
+    {
+        r->change_since_ms = LOUD_NONE;
+        if (r->item_pending && change_pm * 2u < r->cfg.item_change_pm)
+        {
+            if (r->calm_since_ms == LOUD_NONE) { r->calm_since_ms = r->now_ms; }
+            if ((r->now_ms - r->calm_since_ms) >= 2000u)
+            {
+                r->item_pending = false;
+                banner(r, "Item collected. Thanks.");
+                emit(r, "item_collected", NULL);
+            }
+        }
+    }
 }
 
 void room_dial(room_t *r, uint32_t now_ms, uint16_t permille)
@@ -548,22 +667,14 @@ void room_input(room_t *r, uint32_t now_ms, room_input_t in)
 }
 
 /* ============================================================ view model */
-
-static void evidence_line(char *dst, size_t n, bool *alert, const char *none_text,
-                          const char *recent_text, uint32_t t, uint32_t last_s, uint32_t full_s)
-{
-    uint32_t dt  = (t > last_s) ? (t - last_s) : 0u;
-    uint32_t min = dt / 60u;
-    *alert = dt * 2u >= full_s;
-    if (min == 0u) { snprintf(dst, n, "%s just now", recent_text); }
-    else           { snprintf(dst, n, "%s %u min", none_text, (unsigned)min); }
-}
+/* The panel shows decisions, not scores: what the room is, until when, and the
+ * one thing a person can do. The confidence score stays internal (logs only). */
 
 void room_view(const room_t *r, room_view_t *v)
 {
     memset(v, 0, sizeof *v);
     uint32_t t = room_now_s(r);
-    char hm[8], hm2[8];
+    char hm[8], hm2[8], since[8];
 
     v->state = r->state;
     fmt_hm(v->clock, sizeof v->clock, t);
@@ -572,42 +683,30 @@ void room_view(const room_t *r, room_view_t *v)
     fmt_hm(hm2, sizeof hm2, r->cfg.booking_end_s);
     snprintf(v->subtitle, sizeof v->subtitle, "%s | %s-%s", r->cfg.booking_name, hm, hm2);
     snprintf(v->banner, sizeof v->banner, "%s", r->banner);
-    if (r->ghosts_released)
-    {
-        snprintf(v->footer, sizeof v->footer,
-                 "Decided on-board from sound, motion, door. No audio kept. | Returned today: %u (%u min)",
-                 (unsigned)r->ghosts_released, (unsigned)r->minutes_recovered);
-    }
-    else
-    {
-        snprintf(v->footer, sizeof v->footer,
-                 "Decided on-board from sound, motion, door. No audio kept.");
-    }
+    snprintf(v->footer, sizeof v->footer, "Decided on this panel. No audio or images are stored.");
 
-    /* evidence, shown while a booking is being judged */
-    bool judged = (r->state == RS_BOOKED || r->state == RS_IN_USE || r->state == RS_SUSPECT ||
-                   r->state == RS_GRACE  || r->state == RS_HELD);
-    if (judged)
+    /* the last time anyone was noticed, as one plain fact */
+    uint32_t last = max_u32(max_u32(r->last_voice_s, r->last_motion_s),
+                            max_u32(r->confirmed_s, r->camera_on ? r->last_person_s : 0u));
+    if (last < r->cfg.booking_start_s && t >= r->cfg.booking_start_s) { last = r->cfg.booking_start_s; }
+    fmt_hm(since, sizeof since, last);
+
+    if (r->item_pending)
     {
-        v->show_evidence = true;
-        v->show_conf     = true;
-        v->conf_pct      = r->empty_pct;
-        if (r->voice_now)
+        char at[8];
+        fmt_hm(at, sizeof at, r->item_since_s);
+        if (r->item_escalated)
         {
-            snprintf(v->evidence[0], sizeof v->evidence[0], "Voices right now");
-            v->evidence_alert[0] = false;
+            snprintf(v->notice, sizeof v->notice, "Item left here since %s. Please hand it to the porters' lodge", at);
+        }
+        else if (r->item_owner[0])
+        {
+            snprintf(v->notice, sizeof v->notice, "Item left behind at %s. The last user has been told", at);
         }
         else
         {
-            evidence_line(v->evidence[0], sizeof v->evidence[0], &v->evidence_alert[0],
-                          "No voices for", "Voices", t, r->last_voice_s, r->cfg.t_voice_s);
+            snprintf(v->notice, sizeof v->notice, "Item left behind at %s. Reported to lost and found", at);
         }
-        evidence_line(v->evidence[1], sizeof v->evidence[1], &v->evidence_alert[1],
-                      "No movement for", "Movement", t, r->last_motion_s, r->cfg.t_motion_s);
-        uint32_t ddt = (t > r->last_door_s) ? t - r->last_door_s : 0u;
-        fmt_hm(hm, sizeof hm, r->last_door_s);
-        snprintf(v->evidence[2], sizeof v->evidence[2], "Door last used %s", hm);
-        v->evidence_alert[2] = ddt * 2u >= r->cfg.t_door_s;
     }
 
     if (r->state == RS_GRACE || r->state == RS_HELD)
@@ -628,105 +727,86 @@ void room_view(const room_t *r, room_view_t *v)
         if (r->booking_live && t < r->cfg.booking_start_s)
         {
             fmt_hm(hm, sizeof hm, r->cfg.booking_start_s);
-            snprintf(v->subtitle, sizeof v->subtitle, "Free until %s", hm);
+            snprintf(v->subtitle, sizeof v->subtitle, "Until %s", hm);
         }
         else
         {
-            snprintf(v->subtitle, sizeof v->subtitle, "No more bookings today");
+            snprintf(v->subtitle, sizeof v->subtitle, "For the rest of the day");
         }
-        snprintf(v->detail, sizeof v->detail, "Walk in and use it. Press the big button to reserve it.");
-        snprintf(v->btn1, sizeof v->btn1, "Use this room");
+        snprintf(v->btn1, sizeof v->btn1, "Book now");
         break;
 
     case RS_BOOKED:
         v->theme = THEME_RED;
         snprintf(v->title, sizeof v->title, "Booked");
-        snprintf(v->detail, sizeof v->detail, "Waiting for the group. With them? Check in.");
-        snprintf(v->btn1, sizeof v->btn1, "I'm with this group");
+        snprintf(v->btn1, sizeof v->btn1, "Check in");
         break;
 
     case RS_IN_USE:
         v->theme = THEME_RED;
         snprintf(v->title, sizeof v->title, "In use");
-        snprintf(v->detail, sizeof v->detail, "%s is here.", r->cfg.booking_name);
-        snprintf(v->btn2, sizeof v->btn2, "Done early? Release");
+        snprintf(v->btn2, sizeof v->btn2, "End early");
         break;
 
     case RS_SUSPECT:
         v->theme = THEME_AMBER;
-        snprintf(v->title, sizeof v->title, "Booked, but looks empty");
-        snprintf(v->detail, sizeof v->detail, "If nobody shows up, the room will be offered to others.");
-        snprintf(v->btn1, sizeof v->btn1, "I'm with this group");
+        snprintf(v->title, sizeof v->title, "Booked, nobody here");
+        snprintf(v->detail, sizeof v->detail, "No one has been here since %s", since);
+        snprintf(v->btn1, sizeof v->btn1, "Check in");
         break;
 
     case RS_GRACE:
         v->theme = THEME_AMBER;
-        snprintf(v->title, sizeof v->title, "Releasing soon");
-        snprintf(v->detail, sizeof v->detail,
-                 "Booker notified. Free in %s unless someone checks in.", v->countdown);
-        snprintf(v->btn1, sizeof v->btn1, "I'm with this group");
+        fmt_hm(hm, sizeof hm, r->deadline_s);
+        snprintf(v->title, sizeof v->title, "Free at %s", hm);
+        snprintf(v->detail, sizeof v->detail, "No one has been here since %s. The booker has been told", since);
+        snprintf(v->btn1, sizeof v->btn1, "Check in");
         break;
 
     case RS_HELD:
         v->theme = THEME_AMBER;
-        snprintf(v->title, sizeof v->title, "Booker is on the way");
         fmt_hm(hm, sizeof hm, r->deadline_s);
-        snprintf(v->detail, sizeof v->detail,
-                 "Held once until %s. No second extension.", hm);
-        snprintf(v->btn1, sizeof v->btn1, "I'm with this group");
+        snprintf(v->title, sizeof v->title, "Held until %s", hm);
+        snprintf(v->detail, sizeof v->detail, "The booker is on the way");
+        snprintf(v->btn1, sizeof v->btn1, "Check in");
         break;
 
     case RS_RELEASED:
         v->theme = THEME_GREEN;
         snprintf(v->title, sizeof v->title, "Free now");
-        fmt_hm(hm, sizeof hm, r->released_at_s);
-        snprintf(v->subtitle, sizeof v->subtitle, "%s didn't show up | released %s",
-                 r->cfg.booking_name, hm);
         fmt_hm(hm2, sizeof hm2, r->cfg.booking_end_s);
-        snprintf(v->detail, sizeof v->detail, "Free until %s. Press the big button to use it.", hm2);
-        snprintf(v->btn1, sizeof v->btn1, "Use this room");
+        snprintf(v->subtitle, sizeof v->subtitle, "Until %s", hm2);
+        fmt_hm(hm, sizeof hm, r->released_at_s);
+        snprintf(v->detail, sizeof v->detail, "The %s booking was cancelled at %s. Nobody came",
+                 r->cfg.booking_name, hm);
+        snprintf(v->btn1, sizeof v->btn1, "Book now");
         break;
 
     case RS_PICK:
-    {
         v->theme = THEME_GREEN;
-        snprintf(v->title, sizeof v->title, "How long do you need?");
-        fmt_hm(hm2, sizeof hm2, r->cfg.booking_end_s);
-        if (r->before_pick == RS_RELEASED)
-        {
-            snprintf(v->subtitle, sizeof v->subtitle, "Free until %s | unused booking handed back", hm2);
-        }
-        else
-        {
-            snprintf(v->subtitle, sizeof v->subtitle, "Free now");
-        }
+        snprintf(v->title, sizeof v->title, "For how long?");
+        v->subtitle[0] = '\0';
         v->show_options = true;
         v->option_sel   = r->option;
         for (uint8_t i = 0; i < ROOM_N_OPTIONS; i++)
         {
             option_label(r, i, t, v->options[i], sizeof v->options[i]);
         }
-        uint32_t left = (r->ux_deadline_ms > r->now_ms) ? (r->ux_deadline_ms - r->now_ms + 999u) / 1000u : 0u;
-        snprintf(v->detail, sizeof v->detail,
-                 "Turn the dial or press Next. No input cancels in %u s.", (unsigned)left);
-        snprintf(v->btn1, sizeof v->btn1, "Confirm");
-        snprintf(v->btn2, sizeof v->btn2, "Next option");
+        snprintf(v->btn1, sizeof v->btn1, "Book");
+        snprintf(v->btn2, sizeof v->btn2, "Next");
         break;
-    }
 
     case RS_UNDO:
     {
         v->theme = THEME_GREEN;
         fmt_hm(hm, sizeof hm, r->claim_end_s);
         snprintf(v->title, sizeof v->title, "Yours until %s", hm);
-        snprintf(v->subtitle, sizeof v->subtitle, "Reserving %s for you", r->cfg.room_name);
+        snprintf(v->subtitle, sizeof v->subtitle, "%s", r->cfg.room_name);
         uint32_t left_ms = (r->ux_deadline_ms > r->now_ms) ? r->ux_deadline_ms - r->now_ms : 0u;
-        snprintf(v->detail, sizeof v->detail, "Wrong button? Undo within %u s.",
-                 (unsigned)((left_ms + 999u) / 1000u));
         v->show_countdown = true;
         snprintf(v->countdown, sizeof v->countdown, "%u", (unsigned)((left_ms + 999u) / 1000u));
         v->countdown_pct = (uint8_t)(r->cfg.undo_ms ? clamp_pct(left_ms * 100u / r->cfg.undo_ms) : 0u);
-        snprintf(v->btn1, sizeof v->btn1, "OK");
+        snprintf(v->btn1, sizeof v->btn1, "Done");
         snprintf(v->btn2, sizeof v->btn2, "Undo");
         break;
     }
@@ -735,9 +815,8 @@ void room_view(const room_t *r, room_view_t *v)
         v->theme = THEME_GREEN;
         fmt_hm(hm, sizeof hm, r->claim_end_s);
         snprintf(v->title, sizeof v->title, "In use until %s", hm);
-        snprintf(v->subtitle, sizeof v->subtitle, "Booked at this panel | the no-show booking was cancelled");
-        snprintf(v->detail, sizeof v->detail, "Leaving early? Release it for the next person.");
-        snprintf(v->btn2, sizeof v->btn2, "Leave early");
+        snprintf(v->subtitle, sizeof v->subtitle, "Booked at this panel");
+        snprintf(v->btn2, sizeof v->btn2, "End early");
         break;
 
     case RS_LATE_BOOKER:   /* the original booker turned up after the release */
@@ -747,9 +826,8 @@ void room_view(const room_t *r, room_view_t *v)
         fmt_hm(hm2, sizeof hm2, r->claim_end_s);
         snprintf(v->title, sizeof v->title, "Booked until %s", hm2);
         snprintf(v->subtitle, sizeof v->subtitle,
-                 "%s: your booking was cancelled at %s (no-show)", r->cfg.booking_name, hm);
-        snprintf(v->detail, sizeof v->detail,
-                 "Z.1.10 is free until 17:00. Or book this room again from %s in the app.", hm2);
+                 "%s: your booking was cancelled at %s", r->cfg.booking_name, hm);
+        snprintf(v->detail, sizeof v->detail, "Nobody checked in. Z.1.10 is free now");
         uint32_t left_ms = (r->ux_deadline_ms > r->now_ms) ? r->ux_deadline_ms - r->now_ms : 0u;
         v->show_countdown = true;
         snprintf(v->countdown, sizeof v->countdown, "%u", (unsigned)((left_ms + 999u) / 1000u));
@@ -783,6 +861,10 @@ room_leds_t room_leds(const room_t *r, uint32_t now_ms)
         case RS_CLAIMED:  l.green = true; l.blue = true;          break; /* yours         */
         case RS_LATE_BOOKER: l.blue = slow; l.red = !slow;           break; /* attention     */
         default: break;
+    }
+    if (r->item_pending && !in_session(r->state) && r->state != RS_PICK && r->state != RS_UNDO)
+    {
+        l.blue = ((now_ms / 250u) % 4u) == 0u;      /* short blue blink: item here */
     }
     return l;
 }

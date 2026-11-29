@@ -41,6 +41,8 @@ static int read_key(void)
 
 static room_t room;
 static uint8_t level = 15;
+static int persons = -1;
+static unsigned change_pm = 0;
 
 static void flush_events(void)
 {
@@ -74,11 +76,14 @@ int main(void)
                 case 'b': room_input(&room, t, IN_BOOKER); break;
                 case 'v': level = 70; break;
                 case 'q': level = 15; break;
+                case 'p': persons = (persons > 0) ? 0 : 1; break;
+                case 'o': if (persons < 0) persons = 0; change_pm = change_pm ? 0u : 80u; break;
                 case 'r': t0 = ms_now(); t = 0; last_hb = 0; room_init(&room, &cfg, 0); break;
                 default: break;
             }
         }
         room_sound(&room, t, level);
+        if (persons >= 0) room_vision(&room, t, (uint8_t)persons, (uint16_t)change_pm);
         room_tick(&room, t);
         flush_events();
         if (t - last_hb >= 2000u)

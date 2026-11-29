@@ -150,10 +150,11 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
     </header>
     <div class="timeline">
       <div class="r"><time>14:00</time><p><b>Booked.</b> Tutoring group, 14:00–16:00. Nobody arrives</p></div>
-      <div class="a"><time>14:04</time><p><b>Looks empty.</b> The panel lists its evidence (no voices, no movement, door unused) with a confidence bar, and turns amber at 60 %</p></div>
+      <div class="a"><time>14:04</time><p><b>Nobody here.</b> The person detector on the NPU, the microphone, motion and door all agree. The panel turns amber with one fact: “No one has been here since 14:00”</p></div>
       <div class="a"><time>14:07</time><p><b>Grace.</b> At 85 % the booker’s phone asks “Still coming?”. A 5-minute countdown runs on the panel. The booker can hold once for 10 more minutes. Arriving now keeps the booking</p></div>
       <div class="g"><time>14:12</time><p><b>Released.</b> Nobody came, so the booking is cancelled. Lena presses the button, turns the dial to 1 hour and confirms. She has 10 seconds to undo</p></div>
       <div class="b"><time>14:14</time><p><b>Booker too late.</b> The tutor checks in. The panel tells them their booking was cancelled at 14:12 and points to Z.1.10, which is free. Lena keeps the room. To use Z.1.09 again, the tutor books it like anyone else</p></div>
+      <div class="g"><time>15:02</time><p><b>Something left behind.</b> Lena leaves early. The camera still sees a bottle on the desk while the detector sees nobody. “Item left behind” appears, Lena is told, and the room stays Free</p></div>
     </div>
   </section>
 
@@ -166,6 +167,7 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
       <figure><img src="screens/06_pick.png" alt="How long do you need: 30 min, 1 hour, until 16:00"><figcaption>Duration by dial or Next, cancels itself after 15 s</figcaption></figure>
       <figure><img src="screens/08_undo.png" alt="Yours until 16:00 with undo countdown"><figcaption>10 seconds to undo a wrong press</figcaption></figure>
       <figure><img src="screens/11_late_booker.png" alt="Booked until 15:12, your booking was cancelled at 14:12"><figcaption>Booker too late: told plainly, pointed to a free room</figcaption></figure>
+      <figure><img src="screens/13_item_left.png" alt="Free, with a notice: item left behind, the last user has been told"><figcaption>Forgotten item: a notice, the room state stays Free</figcaption></figure>
     </div>
     <p class="meta">Rendered from the firmware’s own LVGL 9.5 code by our laptop simulator. On the board the same code draws on the 4.3" display</p>
   </section>
@@ -185,7 +187,7 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
           <circle cx="8" cy="136" r="4" fill="var(--led-green)"/><text x="20" y="140">PDM microphone</text>
           <circle cx="8" cy="180" r="4" fill="var(--led-amber)"/><text x="20" y="184">Motion pulse</text>
           <circle cx="8" cy="224" r="4" fill="var(--led-amber)"/><text x="20" y="228">Door pulse</text>
-          <circle cx="8" cy="268" r="4" fill="var(--led-green)"/><text x="20" y="272">Touch, same keys</text>
+          <circle cx="8" cy="268" r="4" fill="var(--led-green)"/><text x="20" y="272">Camera → NPU</text>
           <circle cx="8" cy="324" r="4" fill="var(--led-green)"/><text x="20" y="328" class="t2">real hardware</text>
           <circle cx="8" cy="348" r="4" fill="var(--led-amber)"/><text x="20" y="352" class="t2">simulated raw signal</text>
         </g>
@@ -195,17 +197,19 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
         <text x="212" y="98">door_app.c</text>
         <text x="212" y="118" class="t2">debounce, dial, console</text>
         <text x="212" y="136" class="t2">LED driver</text>
-        <text x="212" y="176">door_mic.c</text>
-        <text x="212" y="196" class="t2">energy and zero</text>
-        <text x="212" y="214" class="t2">crossings only,</text>
-        <text x="212" y="232" class="t2">no audio kept</text>
+        <text x="212" y="166">door_mic.c</text>
+        <text x="212" y="184" class="t2">energy only, no audio</text>
+        <text x="212" y="216">door_vision.c</text>
+        <text x="212" y="234" class="t2">NPU person count,</text>
+        <text x="212" y="252" class="t2">16×12 scene grid,</text>
+        <text x="212" y="270" class="t2">no image kept</text>
         <rect x="384" y="72" width="312" height="148" rx="10" class="box" stroke-width="1.5" style="stroke:var(--text-2)"/>
         <text x="400" y="98" font-weight="500">room_core.c</text>
-        <text x="400" y="122" class="t2">Presence fusion: voice 45, motion 40, door 15</text>
+        <text x="400" y="122" class="t2">Fusion: person 50, voice 30, motion 10, door 10</text>
         <text x="400" y="142" class="t2">Voice activity: adaptive floor, 1.5 s sustain</text>
-        <text x="400" y="162" class="t2">11 states, room clock and UX timers</text>
-        <text x="400" y="182" class="t2">Release, one hold, booking, undo, late booker</text>
-        <text x="400" y="206" class="m">C99 · no malloc · 84 unit checks</text>
+        <text x="400" y="162" class="t2">Release, one hold, booking, undo, late booker</text>
+        <text x="400" y="182" class="t2">Forgotten items: an overlay, never a state</text>
+        <text x="400" y="206" class="m">C99 · no malloc · 108 unit checks</text>
         <rect x="384" y="244" width="148" height="76" rx="10" class="raised"/>
         <text x="400" y="270">door_ui.c</text>
         <text x="400" y="290" class="t2">LVGL 9.5, 800×480</text>
@@ -244,15 +248,16 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
     <div class="tablewrap"><table>
       <thead><tr><th>Problem</th><th>What the panel does</th><th>In the code</th></tr></thead>
       <tbody>
-        <tr><td>Ghost bookings</td><td>Combines time since the last voice, movement and door signal into an empty-confidence score. Amber at 60 %, release process at 85 %</td><td><span class="code">update_empty()</span></td></tr>
-        <tr><td>Why is it free?</td><td>Shows the evidence in plain words and a confidence bar. After a release it says “Tutoring group didn’t show up, released 14:12”</td><td><span class="code">room_view()</span></td></tr>
+        <tr><td>Ghost bookings</td><td>Fuses the NPU person detector, voice, movement and door into an internal score. The panel acts at 60 % and 85 % but never shows a number</td><td><span class="code">update_empty()</span></td></tr>
+        <tr><td>Why is it free?</td><td>One plain fact instead of a score: “No one has been here since 14:00”. After the release: “The Tutoring group booking was cancelled at 14:12. Nobody came”</td><td><span class="code">room_view()</span></td></tr>
         <tr><td>Fair to the booker</td><td>Booker is notified first. A 5-minute countdown is visible to everyone. One “still coming” hold adds 10 minutes, a second is refused</td><td><span class="code">GRACE, HELD</span></td></tr>
         <tr><td>Booker too late</td><td>After the release the booking is cancelled for good. If the room is still free, they book it again at the panel like anyone else. If someone booked it, that person keeps it, and the panel points to Z.1.10</td><td><span class="code">LATE_BOOKER</span></td></tr>
-        <tr><td>Someone quiet inside</td><td>About 2 seconds of steady voices, or one motion pulse, cancels the release: “Someone’s here, keeping the booking”</td><td><span class="code">presence_seen()</span></td></tr>
+        <tr><td>Someone quiet inside</td><td>The person detector on the NPU sees a silent reader, so the room is never released. Steady voices or a motion pulse also cancel a release: “Someone’s here, keeping the booking”</td><td><span class="code">room_vision()</span></td></tr>
+        <tr><td>Forgotten items</td><td>After a session ends, a changed scene with nobody in view for 3 s is flagged: “Item left behind. The last user has been told”. The room state is unchanged. Collected → cleared. After an hour → hand to the porters’ lodge</td><td><span class="code">item_left</span></td></tr>
         <tr><td>False alarms</td><td>A door slam, typing, or a door event alone don’t count. A fan running for a minute becomes background. The first 2 seconds only learn the room’s noise floor</td><td><span class="code">room_sound()</span></td></tr>
         <tr><td>No instructions needed</td><td>One big button that says what it does, tagged with its physical twin (BTN1 or BTN2). A dial for duration. A line that says what happens next</td><td><span class="code">door_ui.c</span></td></tr>
         <tr><td>Wrong press</td><td>10-second undo after booking. “Leave early” frees the room. The duration picker cancels itself after 15 seconds</td><td><span class="code">UNDO, PICK</span></td></tr>
-        <tr><td>Privacy</td><td>No camera. The microphone interrupt keeps energy and zero crossings, never samples. Only a 0–100 level and decisions leave it</td><td><span class="code">door_mic.c</span></td></tr>
+        <tr><td>Privacy</td><td>No audio and no images are stored or sent. Only a sound level, a person count and a scene-change share leave the sensing code</td><td><span class="code">door_mic.c, door_vision.c</span></td></tr>
       </tbody>
     </table></div>
   </section>
@@ -266,11 +271,11 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
         <tr><td>Idea</td><td>The room proves it is empty, shows why, warns the booker fairly and hands itself to the next person. One rule for latecomers</td><td>Evidence lines, booker phone, late-booker screen</td><td><span class="status">Strong</span></td></tr>
         <tr><td>Ease of use</td><td>One primary button, a dial, plain sentences, undo, timeouts to a safe state</td><td>Undo, picker timeout, late-booker info closing by itself</td><td><span class="status">Strong</span></td></tr>
         <tr><td>Working scenario</td><td>Full flow on the board, booking server on the lab PC</td><td>Board recording: Camera 2, LEDs, server page</td><td><span class="status warn">Depends on the slot</span></td></tr>
-        <tr><td>Capabilities</td><td>Display and GPU, PDM mic, two buttons, potentiometer, RGB LEDs, UART link. Each has one job</td><td>Capabilities slide</td><td><span class="status">6 in use</span></td></tr>
-        <tr><td>On-board logic</td><td>Sensing, fusion, voice activity, the state machine, timers and every rule run on the M55. The server never decides</td><td>Board log: every event comes from the board</td><td><span class="status warn">No trained model yet</span></td></tr>
+        <tr><td>Capabilities</td><td>Display and GPU, camera with the Ethos-U55 NPU, PDM mic, two buttons, potentiometer, RGB LEDs, UART link. Each has one job</td><td>Capabilities slide</td><td><span class="status">8 in use</span></td></tr>
+        <tr><td>On-board logic</td><td>A person detector runs on the NPU. Fusion, voice activity, item detection, the state machine and every rule run on the M55. The server never decides</td><td>Build B: a silent person in view keeps the room. Board log</td><td><span class="status warn">NPU hook checked in the slot</span></td></tr>
       </tbody>
     </table></div>
-    <p class="callout"><b>Say these gaps out loud.</b> Motion and door are simulated raw pulses because the kit has no PIR or radar. The booker’s phone is a mock. Wi-Fi isn’t done: the link is USB-UART, and the TCP path is ready. No trained model runs on the NPU yet</p>
+    <p class="callout"><b>Say these gaps out loud.</b> Motion and door are simulated raw pulses because the kit has no PIR or radar. The booker’s phone is a mock. Wi-Fi isn’t done: the link is USB-UART, and the TCP path is ready. The person detector is Infineon’s model, and our code uses its output. In the door-panel build its output is simulated with one key</p>
   </section>
 
   <section>
@@ -280,9 +285,10 @@ footer { margin-top: 64px; padding-top: 24px; border-top: 1px solid var(--line);
       <tbody>
         <tr><td>Decisions, display, LEDs, buttons, dial</td><td><span class="status">On the board</span></td><td>Pressed through the Live Lab controls</td></tr>
         <tr><td>Microphone voice activity</td><td><span class="status">On the board</span></td><td>Sound reaches the board from our browser mic through the lab speaker. Fallback level is logged as simulated</td></tr>
+        <tr><td>Person detector on the NPU, scene change</td><td><span class="status">On the board, build B</span></td><td>Our webcam, shown on the lab’s vision display, filmed by the kit’s camera. Simulated with <span class="code">p</span> / <span class="code">o</span> in build A</td></tr>
         <tr><td>Motion and door contact</td><td><span class="status warn">Simulated raw pulses</span></td><td>Typed over UART, the board still decides</td></tr>
         <tr><td>Booking server, booker’s phone, other rooms</td><td><span class="status ext">Off-board mock</span></td><td>Python on the lab PC</td></tr>
-        <tr><td>Wi-Fi, NPU person detection, sound</td><td><span class="status off">Not in this demo</span></td><td>Next steps</td></tr>
+        <tr><td>Wi-Fi, sound</td><td><span class="status off">Not in this demo</span></td><td>Next steps</td></tr>
       </tbody>
     </table></div>
   </section>

@@ -17,6 +17,7 @@ def main():
     OUT.parent.mkdir(exist_ok=True)
     with zipfile.ZipFile(OUT, "w", zipfile.ZIP_DEFLATED) as z:
         z.write(ROOT / "tools" / "install_into_example.py", "door-panel/install_into_example.py")
+        z.write(ROOT / "tools" / "install_vision.py", "door-panel/install_vision.py")
         for sub in ("core", "app", "board"):
             for f in sorted((ROOT / "firmware" / sub).glob("*.[ch]")):
                 z.write(f, f"door-panel/{sub}/{f.name}")

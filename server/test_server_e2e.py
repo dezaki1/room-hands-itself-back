@@ -68,9 +68,17 @@ def main():
         send("arrive"); s = wait_state("LATE_BOOKER", 3)
         assert any("someone else booked it" in n["text"] for n in s["phone"]); print("ok late booker told on the phone")
         send("btn1"); s = wait_state("CLAIMED", 3)
-        assert s["stats"] == {"released": 1, "claims": 1, "late": 1}, s["stats"]
+        assert s["stats"] == {"released": 1, "claims": 1, "late": 1, "items": 0}, s["stats"]
         assert s["booking"]["status"].startswith("cancelled"), s["booking"]
         print("ok booking stays cancelled:", s["booking"]["status"])
+        send("btn2"); wait_state("FREE", 3)                     # walk-in leaves early
+        send("object"); time.sleep(4.5)                         # camera: scene changed, nobody in view
+        s = get()
+        assert s["stats"]["items"] == 1 and s["rooms"]["Z.1.09"].get("item"), s["stats"]
+        assert s["rooms"]["Z.1.09"]["state"] == "FREE"          # item never changes the room state
+        print("ok item left flagged, room still FREE")
+        send("object"); time.sleep(3)
+        assert not get()["rooms"]["Z.1.09"].get("item"); print("ok item collected")
         print("E2E PASS")
     finally:
         srv.terminate()

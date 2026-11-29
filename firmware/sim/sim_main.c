@@ -126,5 +126,10 @@ int main(int argc, char **argv)
     run(10500, 15);                     shot("10_claimed");
     room_input(&room, sim_ms, IN_BOOKER); run(2000, 15); shot("11_late_booker");
     room_input(&room, sim_ms, IN_BTN1); run(500, 15);   shot("12_back_to_walkin");
+
+    /* forgotten item: the walk-in leaves, the camera still sees a change */
+    room_input(&room, sim_ms, IN_BTN2); run(500, 15);
+    for (int i = 0; i < 40; i++) { sim_ms += 100; room_vision(&room, sim_ms, 0, 80); room_tick(&room, sim_ms); }
+    run(5500, 15);                      shot("13_item_left");
     return 0;
 }

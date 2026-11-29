@@ -87,3 +87,7 @@ python firmware/sim/build_sim.py       # renders docs/screens/*.png
 - **Mistakes.** Every claim has a 10 s undo. The picker times out to the previous state. "Leave early" releases the room again.
 - **Corridor LEDs**: red + blue = reserved, red = in use, red + green (amber) = looks empty, pulsing amber = releasing, green = free, green + blue = taken by a walk-in, blinking green = someone is choosing.
 - **Privacy**: no camera, no audio stored or sent. Only a 0–100 sound level and decisions leave the board's logic.
+
+## License
+
+Our code and docs are under the [MIT License](LICENSE). The Infineon code example we install into, the PSOC Edge PDL/BSP and LVGL are not part of this repository and keep their own licences: Infineon's software license for the example and PDL, MIT for LVGL.
